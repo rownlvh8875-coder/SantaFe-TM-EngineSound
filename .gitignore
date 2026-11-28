@@ -1,0 +1,8 @@
+/build/
+/deliverables/
+/private/
+/tools/*.jar
+/tools/aapt2
+*.apk
+*.p12
+*.keystore
