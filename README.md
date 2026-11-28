@@ -2,6 +2,8 @@
 
 한국형 더 뉴 싼타페 TM 디젤, 펌웨어 V039.001.260902를 대상으로 따로 작성한 Android 4.4용 합성 엔진음 앱입니다. 패키지는 `kr.tm.enginesound`입니다. 앱에서 새로 계산한 파형을 재생하며 속도와 페달로 가상 RPM을 움직입니다. 실제 디젤 엔진 RPM을 읽거나 실차 녹음 음원을 재생하는 기능은 없습니다.
 
+[0.1.0 APK 다운로드](downloads/SantaFe-TM-EngineSound-0.1.0.apk) · [합성 엔진음 미리듣기 MP3](downloads/SantaFe-TM-EngineSound-preview.mp3)
+
 ## 화면에서 할 수 있는 것
 
 - **켜기**를 누르면 BCM의 엔진 작동 신호를 읽습니다. 전원 꺼짐 신호를 감지하거나 시동 상태를 읽지 못하면 자동 엔진음을 대기시킵니다.

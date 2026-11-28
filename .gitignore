@@ -4,5 +4,6 @@
 /tools/*.jar
 /tools/aapt2
 *.apk
+!/downloads/SantaFe-TM-EngineSound-0.1.0.apk
 *.p12
 *.keystore
