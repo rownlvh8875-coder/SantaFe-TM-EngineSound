@@ -10,13 +10,16 @@ final class PlaybackGate {
     boolean shouldPlay(String mode, Map<String, String> readings, long now) {
         double speed = speed(readings);
         String power = readings.get("power");
+        // A missing HMG-API reading is distinct from a confirmed power state.
+        boolean powerUnavailable = power == null || "-".equals(power);
         if (!"parked".equals(mode)) resetPreview();
         if ("drive".equals(mode)) {
-            return "on".equals(power) && "1".equals(readings.get("moving"))
+            return (powerUnavailable || "on".equals(power)) && "1".equals(readings.get("moving"))
                     && "0".equals(readings.get("gear.park")) && speed >= 2;
         }
         if (!"parked".equals(mode)) return false;
-        boolean parked = ("on".equals(power) || "logic_on".equals(power))
+        boolean previewPower = powerUnavailable || "on".equals(power) || "logic_on".equals(power);
+        boolean parked = previewPower
                 && "1".equals(readings.get("gear.park")) && "0".equals(readings.get("moving"))
                 && speed >= 0 && speed < 1;
         if (!parked) {

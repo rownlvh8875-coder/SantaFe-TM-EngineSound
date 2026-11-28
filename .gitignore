@@ -7,3 +7,5 @@
 !/downloads/SantaFe-TM-EngineSound-0.1.0.apk
 *.p12
 *.keystore
+
+/hmg-mod/build/

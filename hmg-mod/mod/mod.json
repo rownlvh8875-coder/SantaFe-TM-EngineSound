@@ -1,9 +1,9 @@
 {
   "id": "santafe-tm-engine-sound",
   "name": "싼타페 TM 엔진음 시험",
-  "version": "0.2.0",
+  "version": "0.2.4",
   "hmgapi": ">=1.1.0",
-  "description": "한국형 싼타페 TM의 속도와 페달에 반응하는 합성 엔진음 및 MEDIA 진단",
+  "description": "한국형 싼타페 TM 엔진음과 블루투스 동시 재생 시험",
   "system": {
     "product": [
       "TMFL.KOR.",

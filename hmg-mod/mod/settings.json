@@ -22,6 +22,26 @@
       ]
     },
     {
+      "key": "output",
+      "type": "choice",
+      "title": "엔진음 출력",
+      "default": "mix",
+      "options": [
+        {
+          "value": "mix",
+          "title": "블루투스와 함께 재생 (시험)"
+        },
+        {
+          "value": "navi",
+          "title": "배기음 우선 (NAVI)"
+        },
+        {
+          "value": "media",
+          "title": "기존 MEDIA (진단)"
+        }
+      ]
+    },
+    {
       "key": "profile",
       "type": "choice",
       "title": "엔진음 선택",

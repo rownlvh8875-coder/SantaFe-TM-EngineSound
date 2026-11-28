@@ -25,8 +25,10 @@ bash "$dex2jar" -f -o "$work/core-host.jar" "$work/core.dex"
 mapfile -t sources < <(find src -name '*.java' -type f | sort)
 "${compiler[@]}" -cp "$android:$work/core-host.jar" -d "$work/classes" ../src/kr/tm/enginesound/EngineTone.java "${sources[@]}" \
     "$upstream/core/client/java/hmgapi/client/HmgApi.java"
-"${compiler[@]}" -cp "$work/classes" -d "$work/host" tests/kr/tm/enginesound/PlaybackGateTest.java
+"${compiler[@]}" -cp "$work/classes" -d "$work/host" \
+    tests/kr/tm/enginesound/PlaybackGateTest.java tests/kr/tm/enginesound/GuidanceOutputTest.java
 java -cp "$work/host:$work/classes" kr.tm.enginesound.PlaybackGateTest
+java -cp "$work/host:$work/classes" kr.tm.enginesound.GuidanceOutputTest
 "${compiler[@]}" -cp "$work/classes:$work/core-host.jar:$android" -d "$work/host" \
     tests/android/os/SystemClock.java tests/android/util/Log.java tests/kr/tm/enginesound/OriginalSoundTest.java
 java -cp "$work/host:$work/classes:$work/core-host.jar:$android" kr.tm.enginesound.OriginalSoundTest \
@@ -42,7 +44,8 @@ java -cp "$work/host" hmgapi.engine.InspectMod "$work/payload"
 
 test -f "$key" || java -cp "$work/host" hmgapi.engine.Signing keygen "$key"
 java -cp "$work/host" hmgapi.engine.Signing sign "$work/payload" "$key"
-pkg="$work/SantaFe-TM-EngineSound-HMG-0.2.0.zip"
+version=$(python3 -c 'import json; print(json.load(open("mod/mod.json"))["version"])')
+pkg="$work/SantaFe-TM-EngineSound-HMG-$version.zip"
 (cd "$work/payload" && find . -type f -printf '%P\n' | LC_ALL=C sort | zip -q -X -D "$pkg" -@)
 unzip -tq "$pkg"
 unzip -q "$pkg" -d "$work/readback"
