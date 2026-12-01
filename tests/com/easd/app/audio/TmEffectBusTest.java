@@ -1,5 +1,9 @@
 package com.easd.app.audio;
 
+import android.content.Context;
+import android.media.AudioManager;
+import java.lang.reflect.Field;
+
 public final class TmEffectBusTest {
     public static final class Params {
         String owner = "com.easd.app";
@@ -50,6 +54,82 @@ public final class TmEffectBusTest {
         try { bus.acquire(); } catch (IllegalStateException expected) { return; }
         throw new AssertionError("expected reject");
     }
+    private static Field field(String name) throws Exception {
+        Field field = TmEffectBus.class.getDeclaredField(name);
+        field.setAccessible(true);
+        return field;
+    }
+
+    private static void install(TmEffectBus adapter) throws Exception {
+        field("bus").set(null, adapter);
+        field("androidAudio").set(null, new AudioManager());
+        field("retryAt").setLong(null, 0L);
+    }
+
+    private static String retry() throws Exception {
+        return TmEffectBus.requestRetry();
+    }
+
+    private static void verifyManualRecovery() throws Exception {
+        Manager manager = new Manager();
+        TmEffectBus adapter = new TmEffectBus(manager, "com.easd.app");
+        install(adapter);
+        manager.unknownStart = true;
+        check(TmEffectBus.open(null).contains("재시작"), "quarantine explains process restart after a lost reply");
+        check(manager.ends == 1 && !manager.active, "failed start left no active channel");
+        manager.unknownStart = false;
+        manager.active = true;
+        retry();
+        TmEffectBus.open(null);
+        check(manager.starts == 1 && manager.ends == 1, "retry does not touch a channel still in the stack");
+        manager.active = false;
+        manager.priority = 3;
+        retry();
+        TmEffectBus.open(null);
+        check(manager.starts == 1, "retry while navigation owns priority keeps quarantine");
+        manager.priority = -1;
+        retry();
+        check(TmEffectBus.open(null).isEmpty() && manager.starts == 2 && manager.creates == 1,
+              "verified manual retry reuses the same inactive channel");
+        TmEffectBus.close();
+
+        manager = new Manager();
+        adapter = new TmEffectBus(manager, "com.easd.app");
+        install(adapter);
+        manager.dynamic = 69;
+        TmEffectBus.open(null);
+        retry();
+        TmEffectBus.open(null);
+        check(manager.creates == 1 && manager.starts == 0, "unknown allocation never retries");
+
+        manager = new Manager();
+        adapter = new TmEffectBus(manager, "com.easd.app");
+        install(adapter);
+        manager.p.owner = "foreign";
+        TmEffectBus.open(null);
+        retry();
+        TmEffectBus.open(null);
+        check(manager.creates == 1 && manager.starts == 0 && manager.ends == 0, "foreign owner is never touched");
+
+        String report = TmEffectBus.report();
+        check(report.contains("test-display") && report.contains("test-incremental")
+                && report.contains("V039.001.260902") && report.contains("BTSTREAM")
+                && report.contains("foreign") && report.contains("CH=4"),
+              "diagnostic gives build IDs plus observed base and mismatched aux owner");
+    }
+
+    private static void verifyMissingOemIsCached() throws Exception {
+        install(null);
+        final int[] lookups = {0};
+        Context context = new Context() {
+            @Override public Object getSystemService(String name) { lookups[0]++; return new AudioManager(); }
+        };
+        String unavailable = TmEffectBus.open(context);
+        field("retryAt").setLong(null, 0L); // simulate a tick after the transient backoff
+        check(unavailable.equals(TmEffectBus.open(context)) && lookups[0] == 1,
+              "missing vendor APIs should be detected only once");
+    }
+
     public static void main(String[] args) throws Exception {
         Manager m = new Manager();
         TmEffectBus bus = new TmEffectBus(m, "com.easd.app");
@@ -100,6 +180,8 @@ public final class TmEffectBusTest {
         TmEffectBus.event("onBtVoiceStartSampling"); m.active = false;
         bus = new TmEffectBus(m, "com.easd.app"); rejected(bus);
         TmEffectBus.event("onBtVoiceEnd"); bus.acquire(); bus.release();
-        System.out.println("TM effect lease tests passed");
+        verifyManualRecovery();
+        verifyMissingOemIsCached();
+        System.out.println("TM effect lease, manual recovery and absent OEM diagnostics passed");
     }
 }

@@ -232,10 +232,11 @@
      :try_start_5
      invoke-virtual {v0}, Landroid/media/AudioTrack;->pause()V
  
-@@ -286,13 +294,21 @@
+@@ -286,13 +294,22 @@
      mul-int/lit8 p2, p2, 0x2
  
      .line 69
++    invoke-static {v0, p1, p2}, Lcom/easd/app/audio/TmPcmMeter;->prepare(Landroid/media/AudioTrack;[SI)V
 +    :tm_write_start
      invoke-virtual {v0, p1, v1, p2}, Landroid/media/AudioTrack;->write([SII)I
 -
@@ -583,7 +584,7 @@
 +.end method
 --- /dev/null
 +++ b/com/easd/app/audio/TmEffectBus.smali
-@@ -0,0 +1,2554 @@
+@@ -0,0 +1,3566 @@
 +.class public final Lcom/easd/app/audio/TmEffectBus;
 +.super Ljava/lang/Object;
 +.source "TmEffectBus.java"
@@ -600,6 +601,8 @@
 +
 +.field private static final PRIORITY_SLOTS:[I
 +
++.field private static final RESTART:Ljava/lang/String; = " \u00b7 BT MIX \uc7ac\uc2dc\ub3c4 \ub610\ub294 \uc571 \uc7ac\uc2dc\uc791 \ud544\uc694"
++
 +.field private static final VOICES:[Ljava/lang/String;
 +
 +.field private static androidAudio:Landroid/media/AudioManager;
@@ -611,6 +614,8 @@
 +.field private static recheckAt:J
 +
 +.field private static retryAt:J
++
++.field private static unsupported:Ljava/lang/String;
 +
 +.field private static volatile voiceMask:I
 +
@@ -671,16 +676,16 @@
 +.method static constructor <clinit>()V
 +    .registers 4
 +
-+    .line 11
++    .line 13
 +    const/4 v0, 0x7
 +
 +    new-array v1, v0, [I
 +
-+    fill-array-data v1, :array_60
++    fill-array-data v1, :array_62
 +
 +    sput-object v1, Lcom/easd/app/audio/TmEffectBus;->PRIORITY_SLOTS:[I
 +
-+    .line 12
++    .line 14
 +    const/16 v1, 0xd
 +
 +    new-array v1, v1, [Ljava/lang/String;
@@ -763,23 +768,25 @@
 +
 +    sput-object v1, Lcom/easd/app/audio/TmEffectBus;->VOICES:[Ljava/lang/String;
 +
-+    .line 15
++    .line 17
 +    new-instance v0, Ljava/lang/Object;
 +
 +    invoke-direct {v0}, Ljava/lang/Object;-><init>()V
 +
 +    sput-object v0, Lcom/easd/app/audio/TmEffectBus;->EVENT_LOCK:Ljava/lang/Object;
 +
-+    .line 18
++    .line 20
 +    const-string v0, ""
 +
 +    sput-object v0, Lcom/easd/app/audio/TmEffectBus;->detail:Ljava/lang/String;
++
++    sput-object v0, Lcom/easd/app/audio/TmEffectBus;->unsupported:Ljava/lang/String;
 +
 +    return-void
 +
 +    nop
 +
-+    :array_60
++    :array_62
 +    .array-data 4
 +        0x2
 +        0x3
@@ -799,21 +806,21 @@
 +        }
 +    .end annotation
 +
-+    .line 28
++    .line 30
 +    invoke-direct {p0}, Ljava/lang/Object;-><init>()V
 +
-+    .line 26
++    .line 28
 +    const/4 v0, -0x1
 +
 +    iput v0, p0, Lcom/easd/app/audio/TmEffectBus;->slot:I
 +
-+    .line 29
++    .line 31
 +    iput-object p1, p0, Lcom/easd/app/audio/TmEffectBus;->manager:Ljava/lang/Object;
 +
-+    .line 30
++    .line 32
 +    iput-object p2, p0, Lcom/easd/app/audio/TmEffectBus;->owner:Ljava/lang/String;
 +
-+    .line 31
++    .line 33
 +    invoke-virtual {p1}, Ljava/lang/Object;->getClass()Ljava/lang/Class;
 +
 +    move-result-object p1
@@ -822,7 +829,7 @@
 +
 +    sget-object v0, Ljava/lang/Boolean;->TYPE:Ljava/lang/Class;
 +
-+    .line 32
++    .line 34
 +    const/4 v1, 0x0
 +
 +    new-array v2, v1, [Ljava/lang/Class;
@@ -835,7 +842,7 @@
 +
 +    iput-object v2, p0, Lcom/easd/app/audio/TmEffectBus;->current:Ljava/lang/reflect/Method;
 +
-+    .line 33
++    .line 35
 +    const/4 v2, 0x1
 +
 +    new-array v3, v2, [Ljava/lang/Class;
@@ -850,7 +857,7 @@
 +
 +    iput-object v3, p0, Lcom/easd/app/audio/TmEffectBus;->stack:Ljava/lang/reflect/Method;
 +
-+    .line 34
++    .line 36
 +    const/4 v3, 0x3
 +
 +    new-array v3, v3, [Ljava/lang/Class;
@@ -873,7 +880,7 @@
 +
 +    iput-object v3, p0, Lcom/easd/app/audio/TmEffectBus;->create:Ljava/lang/reflect/Method;
 +
-+    .line 35
++    .line 37
 +    new-array v3, v2, [Ljava/lang/Class;
 +
 +    aput-object p2, v3, v1
@@ -886,14 +893,14 @@
 +
 +    iput-object v3, p0, Lcom/easd/app/audio/TmEffectBus;->params:Ljava/lang/reflect/Method;
 +
-+    .line 36
++    .line 38
 +    iget-object v3, p0, Lcom/easd/app/audio/TmEffectBus;->params:Ljava/lang/reflect/Method;
 +
 +    invoke-virtual {v3}, Ljava/lang/reflect/Method;->getReturnType()Ljava/lang/Class;
 +
 +    move-result-object v3
 +
-+    .line 37
++    .line 39
 +    new-array v4, v4, [Ljava/lang/Class;
 +
 +    aput-object p2, v4, v1
@@ -908,7 +915,7 @@
 +
 +    iput-object v4, p0, Lcom/easd/app/audio/TmEffectBus;->update:Ljava/lang/reflect/Method;
 +
-+    .line 38
++    .line 40
 +    new-array v4, v2, [Ljava/lang/Class;
 +
 +    aput-object p2, v4, v1
@@ -921,7 +928,7 @@
 +
 +    iput-object v4, p0, Lcom/easd/app/audio/TmEffectBus;->begin:Ljava/lang/reflect/Method;
 +
-+    .line 39
++    .line 41
 +    new-array v4, v2, [Ljava/lang/Class;
 +
 +    aput-object p2, v4, v1
@@ -934,7 +941,7 @@
 +
 +    iput-object p1, p0, Lcom/easd/app/audio/TmEffectBus;->end:Ljava/lang/reflect/Method;
 +
-+    .line 40
++    .line 42
 +    const-string p1, "getName"
 +
 +    new-array v4, v1, [Ljava/lang/Class;
@@ -945,7 +952,7 @@
 +
 +    iput-object p1, p0, Lcom/easd/app/audio/TmEffectBus;->name:Ljava/lang/reflect/Method;
 +
-+    .line 41
++    .line 43
 +    const-string p1, "getChannel"
 +
 +    new-array v4, v1, [Ljava/lang/Class;
@@ -956,7 +963,7 @@
 +
 +    iput-object p1, p0, Lcom/easd/app/audio/TmEffectBus;->channel:Ljava/lang/reflect/Method;
 +
-+    .line 42
++    .line 44
 +    const-string p1, "getVolumeGroup"
 +
 +    new-array v4, v1, [Ljava/lang/Class;
@@ -967,7 +974,7 @@
 +
 +    iput-object p1, p0, Lcom/easd/app/audio/TmEffectBus;->group:Ljava/lang/reflect/Method;
 +
-+    .line 43
++    .line 45
 +    const-string p1, "isMuteMain"
 +
 +    new-array v4, v1, [Ljava/lang/Class;
@@ -978,7 +985,7 @@
 +
 +    iput-object p1, p0, Lcom/easd/app/audio/TmEffectBus;->muteMain:Ljava/lang/reflect/Method;
 +
-+    .line 44
++    .line 46
 +    const-string p1, "isMuteTTS"
 +
 +    new-array v4, v1, [Ljava/lang/Class;
@@ -989,7 +996,7 @@
 +
 +    iput-object p1, p0, Lcom/easd/app/audio/TmEffectBus;->muteTts:Ljava/lang/reflect/Method;
 +
-+    .line 45
++    .line 47
 +    const-string p1, "isForcedAVUnmute"
 +
 +    new-array v4, v1, [Ljava/lang/Class;
@@ -1000,7 +1007,7 @@
 +
 +    iput-object p1, p0, Lcom/easd/app/audio/TmEffectBus;->force:Ljava/lang/reflect/Method;
 +
-+    .line 46
++    .line 48
 +    new-array p1, v2, [Ljava/lang/Class;
 +
 +    aput-object p2, p1, v1
@@ -1013,7 +1020,7 @@
 +
 +    iput-object p1, p0, Lcom/easd/app/audio/TmEffectBus;->setGroup:Ljava/lang/reflect/Method;
 +
-+    .line 47
++    .line 49
 +    new-array p1, v2, [Ljava/lang/Class;
 +
 +    aput-object v0, p1, v1
@@ -1026,7 +1033,7 @@
 +
 +    iput-object p1, p0, Lcom/easd/app/audio/TmEffectBus;->setMuteMain:Ljava/lang/reflect/Method;
 +
-+    .line 48
++    .line 50
 +    new-array p1, v2, [Ljava/lang/Class;
 +
 +    aput-object v0, p1, v1
@@ -1039,7 +1046,7 @@
 +
 +    iput-object p1, p0, Lcom/easd/app/audio/TmEffectBus;->setMuteTts:Ljava/lang/reflect/Method;
 +
-+    .line 49
++    .line 51
 +    new-array p1, v2, [Ljava/lang/Class;
 +
 +    aput-object v0, p1, v1
@@ -1052,7 +1059,411 @@
 +
 +    iput-object p1, p0, Lcom/easd/app/audio/TmEffectBus;->setForce:Ljava/lang/reflect/Method;
 +
-+    .line 50
++    .line 52
++    return-void
++.end method
++
++.method private appendParams(Ljava/lang/StringBuilder;Ljava/lang/String;I)V
++    .registers 9
++
++    .line 205
++    const-string v0, "# BT MIX "
++
++    invoke-virtual {p1, v0}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
++
++    move-result-object v0
++
++    invoke-virtual {v0, p2}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
++
++    move-result-object p2
++
++    const-string v0, " id="
++
++    invoke-virtual {p2, v0}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
++
++    move-result-object p2
++
++    invoke-virtual {p2, p3}, Ljava/lang/StringBuilder;->append(I)Ljava/lang/StringBuilder;
++
++    move-result-object p2
++
++    .line 206
++    const-string v0, " active="
++
++    invoke-virtual {p2, v0}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
++
++    move-result-object p2
++
++    iget-object v0, p0, Lcom/easd/app/audio/TmEffectBus;->stack:Ljava/lang/reflect/Method;
++
++    invoke-static {p3}, Ljava/lang/Integer;->valueOf(I)Ljava/lang/Integer;
++
++    move-result-object v1
++
++    const/4 v2, 0x1
++
++    new-array v3, v2, [Ljava/lang/Object;
++
++    const/4 v4, 0x0
++
++    aput-object v1, v3, v4
++
++    invoke-direct {p0, v0, v3}, Lcom/easd/app/audio/TmEffectBus;->readForReport(Ljava/lang/reflect/Method;[Ljava/lang/Object;)Ljava/lang/Object;
++
++    move-result-object v0
++
++    invoke-virtual {p2, v0}, Ljava/lang/StringBuilder;->append(Ljava/lang/Object;)Ljava/lang/StringBuilder;
++
++    .line 208
++    :try_start_2d
++    iget-object p2, p0, Lcom/easd/app/audio/TmEffectBus;->params:Ljava/lang/reflect/Method;
++
++    iget-object v0, p0, Lcom/easd/app/audio/TmEffectBus;->manager:Ljava/lang/Object;
++
++    invoke-static {p3}, Ljava/lang/Integer;->valueOf(I)Ljava/lang/Integer;
++
++    move-result-object p3
++
++    new-array v1, v2, [Ljava/lang/Object;
++
++    aput-object p3, v1, v4
++
++    invoke-virtual {p2, v0, v1}, Ljava/lang/reflect/Method;->invoke(Ljava/lang/Object;[Ljava/lang/Object;)Ljava/lang/Object;
++
++    move-result-object p2
++
++    .line 209
++    if-eqz p2, :cond_ab
++
++    .line 210
++    const-string p3, " owner/name="
++
++    invoke-virtual {p1, p3}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
++
++    move-result-object p3
++
++    iget-object v0, p0, Lcom/easd/app/audio/TmEffectBus;->name:Ljava/lang/reflect/Method;
++
++    new-array v1, v4, [Ljava/lang/Object;
++
++    invoke-virtual {v0, p2, v1}, Ljava/lang/reflect/Method;->invoke(Ljava/lang/Object;[Ljava/lang/Object;)Ljava/lang/Object;
++
++    move-result-object v0
++
++    invoke-virtual {p3, v0}, Ljava/lang/StringBuilder;->append(Ljava/lang/Object;)Ljava/lang/StringBuilder;
++
++    move-result-object p3
++
++    const-string v0, " CH="
++
++    .line 211
++    invoke-virtual {p3, v0}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
++
++    move-result-object p3
++
++    iget-object v0, p0, Lcom/easd/app/audio/TmEffectBus;->channel:Ljava/lang/reflect/Method;
++
++    new-array v1, v4, [Ljava/lang/Object;
++
++    invoke-virtual {v0, p2, v1}, Ljava/lang/reflect/Method;->invoke(Ljava/lang/Object;[Ljava/lang/Object;)Ljava/lang/Object;
++
++    move-result-object v0
++
++    invoke-virtual {p3, v0}, Ljava/lang/StringBuilder;->append(Ljava/lang/Object;)Ljava/lang/StringBuilder;
++
++    move-result-object p3
++
++    const-string v0, " VG="
++
++    invoke-virtual {p3, v0}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
++
++    move-result-object p3
++
++    iget-object v0, p0, Lcom/easd/app/audio/TmEffectBus;->group:Ljava/lang/reflect/Method;
++
++    new-array v1, v4, [Ljava/lang/Object;
++
++    invoke-virtual {v0, p2, v1}, Ljava/lang/reflect/Method;->invoke(Ljava/lang/Object;[Ljava/lang/Object;)Ljava/lang/Object;
++
++    move-result-object v0
++
++    invoke-virtual {p3, v0}, Ljava/lang/StringBuilder;->append(Ljava/lang/Object;)Ljava/lang/StringBuilder;
++
++    move-result-object p3
++
++    const-string v0, " muteMain="
++
++    .line 212
++    invoke-virtual {p3, v0}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
++
++    move-result-object p3
++
++    iget-object v0, p0, Lcom/easd/app/audio/TmEffectBus;->muteMain:Ljava/lang/reflect/Method;
++
++    new-array v1, v4, [Ljava/lang/Object;
++
++    invoke-virtual {v0, p2, v1}, Ljava/lang/reflect/Method;->invoke(Ljava/lang/Object;[Ljava/lang/Object;)Ljava/lang/Object;
++
++    move-result-object v0
++
++    invoke-virtual {p3, v0}, Ljava/lang/StringBuilder;->append(Ljava/lang/Object;)Ljava/lang/StringBuilder;
++
++    move-result-object p3
++
++    const-string v0, " muteTTS="
++
++    .line 213
++    invoke-virtual {p3, v0}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
++
++    move-result-object p3
++
++    iget-object v0, p0, Lcom/easd/app/audio/TmEffectBus;->muteTts:Ljava/lang/reflect/Method;
++
++    new-array v1, v4, [Ljava/lang/Object;
++
++    invoke-virtual {v0, p2, v1}, Ljava/lang/reflect/Method;->invoke(Ljava/lang/Object;[Ljava/lang/Object;)Ljava/lang/Object;
++
++    move-result-object v0
++
++    invoke-virtual {p3, v0}, Ljava/lang/StringBuilder;->append(Ljava/lang/Object;)Ljava/lang/StringBuilder;
++
++    move-result-object p3
++
++    const-string v0, " forcedAVUnmute="
++
++    .line 214
++    invoke-virtual {p3, v0}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
++
++    move-result-object p3
++
++    iget-object v0, p0, Lcom/easd/app/audio/TmEffectBus;->force:Ljava/lang/reflect/Method;
++
++    new-array v1, v4, [Ljava/lang/Object;
++
++    invoke-virtual {v0, p2, v1}, Ljava/lang/reflect/Method;->invoke(Ljava/lang/Object;[Ljava/lang/Object;)Ljava/lang/Object;
++
++    move-result-object p2
++
++    invoke-virtual {p3, p2}, Ljava/lang/StringBuilder;->append(Ljava/lang/Object;)Ljava/lang/StringBuilder;
++
++    goto :goto_b0
++
++    .line 216
++    :cond_ab
++    const-string p2, " params=unavailable"
++
++    invoke-virtual {p1, p2}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
++    :try_end_b0
++    .catch Ljava/lang/Exception; {:try_start_2d .. :try_end_b0} :catch_b3
++    .catch Ljava/lang/LinkageError; {:try_start_2d .. :try_end_b0} :catch_b1
++
++    .line 220
++    :goto_b0
++    goto :goto_cb
++
++    .line 218
++    :catch_b1
++    move-exception p2
++
++    goto :goto_b4
++
++    :catch_b3
++    move-exception p2
++
++    .line 219
++    :goto_b4
++    const-string p3, " params=unavailable ("
++
++    invoke-virtual {p1, p3}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
++
++    move-result-object p3
++
++    invoke-virtual {p2}, Ljava/lang/Object;->getClass()Ljava/lang/Class;
++
++    move-result-object p2
++
++    invoke-virtual {p2}, Ljava/lang/Class;->getSimpleName()Ljava/lang/String;
++
++    move-result-object p2
++
++    invoke-virtual {p3, p2}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
++
++    move-result-object p2
++
++    const/16 p3, 0x29
++
++    invoke-virtual {p2, p3}, Ljava/lang/StringBuilder;->append(C)Ljava/lang/StringBuilder;
++
++    .line 221
++    :goto_cb
++    const/16 p2, 0xa
++
++    invoke-virtual {p1, p2}, Ljava/lang/StringBuilder;->append(C)Ljava/lang/StringBuilder;
++
++    .line 222
++    return-void
++.end method
++
++.method private appendReport(Ljava/lang/StringBuilder;IZ)V
++    .registers 12
++
++    .line 188
++    const-string v0, "# BT MIX current="
++
++    invoke-virtual {p1, v0}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
++
++    move-result-object v0
++
++    iget-object v1, p0, Lcom/easd/app/audio/TmEffectBus;->current:Ljava/lang/reflect/Method;
++
++    const/4 v2, 0x0
++
++    new-array v3, v2, [Ljava/lang/Object;
++
++    invoke-direct {p0, v1, v3}, Lcom/easd/app/audio/TmEffectBus;->readForReport(Ljava/lang/reflect/Method;[Ljava/lang/Object;)Ljava/lang/Object;
++
++    move-result-object v1
++
++    invoke-virtual {v0, v1}, Ljava/lang/StringBuilder;->append(Ljava/lang/Object;)Ljava/lang/StringBuilder;
++
++    move-result-object v0
++
++    .line 189
++    const-string v1, " requestedMain="
++
++    invoke-virtual {v0, v1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
++
++    move-result-object v0
++
++    const/16 v1, 0xf
++
++    invoke-virtual {v0, v1}, Ljava/lang/StringBuilder;->append(I)Ljava/lang/StringBuilder;
++
++    move-result-object v0
++
++    const-string v3, " requestedAux=CH"
++
++    invoke-virtual {v0, v3}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
++
++    move-result-object v0
++
++    const/4 v3, 0x4
++
++    invoke-virtual {v0, v3}, Ljava/lang/StringBuilder;->append(I)Ljava/lang/StringBuilder;
++
++    move-result-object v0
++
++    .line 190
++    const-string v3, "/VG"
++
++    invoke-virtual {v0, v3}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
++
++    move-result-object v0
++
++    const/16 v3, 0x40
++
++    invoke-virtual {v0, v3}, Ljava/lang/StringBuilder;->append(I)Ljava/lang/StringBuilder;
++
++    move-result-object v0
++
++    const-string v3, " slot="
++
++    invoke-virtual {v0, v3}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
++
++    move-result-object v0
++
++    invoke-virtual {v0, p2}, Ljava/lang/StringBuilder;->append(I)Ljava/lang/StringBuilder;
++
++    move-result-object v0
++
++    .line 191
++    const-string v3, " quarantined="
++
++    invoke-virtual {v0, v3}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
++
++    move-result-object v0
++
++    invoke-virtual {v0, p3}, Ljava/lang/StringBuilder;->append(Z)Ljava/lang/StringBuilder;
++
++    move-result-object p3
++
++    .line 192
++    const-string v0, " priorityStack="
++
++    invoke-virtual {p3, v0}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
++
++    .line 193
++    sget-object p3, Lcom/easd/app/audio/TmEffectBus;->PRIORITY_SLOTS:[I
++
++    array-length v0, p3
++
++    const/4 v3, 0x0
++
++    :goto_53
++    if-ge v3, v0, :cond_7c
++
++    aget v4, p3, v3
++
++    const/16 v5, 0x20
++
++    invoke-virtual {p1, v5}, Ljava/lang/StringBuilder;->append(C)Ljava/lang/StringBuilder;
++
++    move-result-object v5
++
++    invoke-virtual {v5, v4}, Ljava/lang/StringBuilder;->append(I)Ljava/lang/StringBuilder;
++
++    move-result-object v5
++
++    const/16 v6, 0x3d
++
++    invoke-virtual {v5, v6}, Ljava/lang/StringBuilder;->append(C)Ljava/lang/StringBuilder;
++
++    move-result-object v5
++
++    iget-object v6, p0, Lcom/easd/app/audio/TmEffectBus;->stack:Ljava/lang/reflect/Method;
++
++    invoke-static {v4}, Ljava/lang/Integer;->valueOf(I)Ljava/lang/Integer;
++
++    move-result-object v4
++
++    const/4 v7, 0x1
++
++    new-array v7, v7, [Ljava/lang/Object;
++
++    aput-object v4, v7, v2
++
++    invoke-direct {p0, v6, v7}, Lcom/easd/app/audio/TmEffectBus;->readForReport(Ljava/lang/reflect/Method;[Ljava/lang/Object;)Ljava/lang/Object;
++
++    move-result-object v4
++
++    invoke-virtual {v5, v4}, Ljava/lang/StringBuilder;->append(Ljava/lang/Object;)Ljava/lang/StringBuilder;
++
++    add-int/lit8 v3, v3, 0x1
++
++    goto :goto_53
++
++    .line 194
++    :cond_7c
++    const/16 p3, 0xa
++
++    invoke-virtual {p1, p3}, Ljava/lang/StringBuilder;->append(C)Ljava/lang/StringBuilder;
++
++    .line 195
++    const-string p3, "main"
++
++    invoke-direct {p0, p1, p3, v1}, Lcom/easd/app/audio/TmEffectBus;->appendParams(Ljava/lang/StringBuilder;Ljava/lang/String;I)V
++
++    .line 196
++    const/16 p3, 0x46
++
++    if-le p2, p3, :cond_8f
++
++    const-string p3, "aux"
++
++    invoke-direct {p0, p1, p3, p2}, Lcom/easd/app/audio/TmEffectBus;->appendParams(Ljava/lang/StringBuilder;Ljava/lang/String;I)V
++
++    .line 197
++    :cond_8f
 +    return-void
 +.end method
 +
@@ -1064,12 +1475,12 @@
 +        }
 +    .end annotation
 +
-+    .line 147
++    .line 246
 +    invoke-direct {p0}, Lcom/easd/app/audio/TmEffectBus;->selectedSource()I
 +
 +    move-result v0
 +
-+    .line 148
++    .line 247
 +    sget v1, Lcom/easd/app/audio/TmEffectBus;->voiceMask:I
 +
 +    const/4 v2, 0x1
@@ -1090,7 +1501,7 @@
 +
 +    invoke-static {v1, v4}, Lcom/easd/app/audio/TmEffectBus;->require(ZLjava/lang/String;)V
 +
-+    .line 149
++    .line 248
 +    const/16 v1, 0xf
 +
 +    if-ne v0, v1, :cond_18
@@ -1107,7 +1518,7 @@
 +
 +    invoke-static {v0, v1}, Lcom/easd/app/audio/TmEffectBus;->require(ZLjava/lang/String;)V
 +
-+    .line 150
++    .line 249
 +    sget-object v0, Lcom/easd/app/audio/TmEffectBus;->PRIORITY_SLOTS:[I
 +
 +    array-length v1, v0
@@ -1119,7 +1530,7 @@
 +
 +    aget v5, v0, v4
 +
-+    .line 151
++    .line 250
 +    sget-object v6, Ljava/lang/Boolean;->FALSE:Ljava/lang/Boolean;
 +
 +    iget-object v7, p0, Lcom/easd/app/audio/TmEffectBus;->stack:Ljava/lang/reflect/Method;
@@ -1162,12 +1573,12 @@
 +
 +    invoke-static {v6, v5}, Lcom/easd/app/audio/TmEffectBus;->require(ZLjava/lang/String;)V
 +
-+    .line 150
++    .line 249
 +    add-int/lit8 v4, v4, 0x1
 +
 +    goto :goto_22
 +
-+    .line 152
++    .line 251
 +    :cond_55
 +    return-void
 +.end method
@@ -1175,7 +1586,7 @@
 +.method private static cleanupAfterFailure()V
 +    .registers 4
 +
-+    .line 136
++    .line 235
 +    const-string v0, "BT MIX \uc885\ub8cc: "
 +
 +    sget-object v1, Lcom/easd/app/audio/TmEffectBus;->bus:Lcom/easd/app/audio/TmEffectBus;
@@ -1184,7 +1595,7 @@
 +
 +    return-void
 +
-+    .line 137
++    .line 236
 +    :cond_7
 +    const/4 v1, 0x1
 +
@@ -1198,7 +1609,7 @@
 +
 +    goto :goto_4b
 +
-+    .line 139
++    .line 238
 +    :catch_e
 +    move-exception v2
 +
@@ -1234,7 +1645,7 @@
 +
 +    goto :goto_4c
 +
-+    .line 138
++    .line 237
 +    :catch_2f
 +    move-exception v2
 +
@@ -1264,11 +1675,11 @@
 +
 +    sput-object v0, Lcom/easd/app/audio/TmEffectBus;->detail:Ljava/lang/String;
 +
-+    .line 139
++    .line 238
 +    :goto_4b
 +    nop
 +
-+    .line 140
++    .line 239
 +    :goto_4c
 +    return-void
 +.end method
@@ -1280,23 +1691,23 @@
 +
 +    monitor-enter v0
 +
-+    .line 131
++    .line 230
 +    :try_start_3
 +    invoke-static {}, Lcom/easd/app/audio/TmEffectBus;->cleanupAfterFailure()V
 +
-+    .line 132
++    .line 231
 +    const-wide/16 v1, 0x0
 +
 +    sput-wide v1, Lcom/easd/app/audio/TmEffectBus;->recheckAt:J
 +    :try_end_a
 +    .catchall {:try_start_3 .. :try_end_a} :catchall_c
 +
-+    .line 133
++    .line 232
 +    monitor-exit v0
 +
 +    return-void
 +
-+    .line 130
++    .line 229
 +    :catchall_c
 +    move-exception v1
 +
@@ -1311,7 +1722,7 @@
 +.method private static describe(Ljava/lang/Throwable;)Ljava/lang/String;
 +    .registers 2
 +
-+    .line 268
++    .line 367
 +    instance-of v0, p0, Ljava/lang/reflect/InvocationTargetException;
 +
 +    if-eqz v0, :cond_e
@@ -1326,13 +1737,13 @@
 +
 +    move-result-object p0
 +
-+    .line 269
++    .line 368
 +    :cond_e
 +    invoke-virtual {p0}, Ljava/lang/Throwable;->getMessage()Ljava/lang/String;
 +
 +    move-result-object v0
 +
-+    .line 270
++    .line 369
 +    if-nez v0, :cond_1c
 +
 +    invoke-virtual {p0}, Ljava/lang/Object;->getClass()Ljava/lang/Class;
@@ -1350,7 +1761,7 @@
 +.method public static event(Ljava/lang/String;)V
 +    .registers 4
 +
-+    .line 54
++    .line 56
 +    if-eqz p0, :cond_61
 +
 +    const-string v0, "on"
@@ -1363,7 +1774,7 @@
 +
 +    goto :goto_61
 +
-+    .line 55
++    .line 57
 +    :cond_b
 +    const-string v0, "onBtVoiceStartSampling"
 +
@@ -1375,7 +1786,7 @@
 +
 +    const-string p0, "onBtVoiceStart"
 +
-+    .line 56
++    .line 58
 +    :cond_15
 +    const-string v0, "Start"
 +
@@ -1383,7 +1794,7 @@
 +
 +    move-result v0
 +
-+    .line 57
++    .line 59
 +    if-nez v0, :cond_26
 +
 +    const-string v1, "End"
@@ -1396,7 +1807,7 @@
 +
 +    return-void
 +
-+    .line 58
++    .line 60
 +    :cond_26
 +    invoke-virtual {p0}, Ljava/lang/String;->length()I
 +
@@ -1420,7 +1831,7 @@
 +
 +    move-result-object p0
 +
-+    .line 59
++    .line 61
 +    const/4 v1, 0x0
 +
 +    :goto_36
@@ -1430,7 +1841,7 @@
 +
 +    if-ge v1, v2, :cond_60
 +
-+    .line 60
++    .line 62
 +    sget-object v2, Lcom/easd/app/audio/TmEffectBus;->VOICES:[Ljava/lang/String;
 +
 +    aget-object v2, v2, v1
@@ -1441,12 +1852,12 @@
 +
 +    if-eqz v2, :cond_5d
 +
-+    .line 61
++    .line 63
 +    sget-object v2, Lcom/easd/app/audio/TmEffectBus;->EVENT_LOCK:Ljava/lang/Object;
 +
 +    monitor-enter v2
 +
-+    .line 62
++    .line 64
 +    const/4 p0, 0x1
 +
 +    if-eqz v0, :cond_50
@@ -1472,13 +1883,13 @@
 +    :goto_56
 +    sput p0, Lcom/easd/app/audio/TmEffectBus;->voiceMask:I
 +
-+    .line 63
++    .line 65
 +    monitor-exit v2
 +
-+    .line 64
++    .line 66
 +    return-void
 +
-+    .line 63
++    .line 65
 +    :catchall_5a
 +    move-exception p0
 +
@@ -1488,17 +1899,17 @@
 +
 +    throw p0
 +
-+    .line 59
++    .line 61
 +    :cond_5d
 +    add-int/lit8 v1, v1, 0x1
 +
 +    goto :goto_36
 +
-+    .line 67
++    .line 69
 +    :cond_60
 +    return-void
 +
-+    .line 54
++    .line 56
 +    :cond_61
 +    :goto_61
 +    return-void
@@ -1511,7 +1922,7 @@
 +
 +    monitor-enter v0
 +
-+    .line 102
++    .line 110
 +    :try_start_3
 +    sget-object v1, Lcom/easd/app/audio/TmEffectBus;->bus:Lcom/easd/app/audio/TmEffectBus;
 +
@@ -1529,7 +1940,7 @@
 +
 +    goto/16 :goto_8e
 +
-+    .line 104
++    .line 112
 +    :cond_10
 +    const-wide/32 v3, 0x59682f00
 +
@@ -1552,12 +1963,12 @@
 +
 +    invoke-static {v1, v6}, Lcom/easd/app/audio/TmEffectBus;->require(ZLjava/lang/String;)V
 +
-+    .line 105
++    .line 113
 +    invoke-static {}, Ljava/lang/System;->nanoTime()J
 +
 +    move-result-wide v6
 +
-+    .line 106
++    .line 114
 +    sget-wide v8, Lcom/easd/app/audio/TmEffectBus;->recheckAt:J
 +
 +    const-wide/16 v10, 0x0
@@ -1574,7 +1985,7 @@
 +
 +    if-ltz v1, :cond_42
 +
-+    .line 107
++    .line 115
 +    :cond_34
 +    const-wide/32 v8, 0xee6b280
 +
@@ -1582,10 +1993,10 @@
 +
 +    sput-wide v6, Lcom/easd/app/audio/TmEffectBus;->recheckAt:J
 +
-+    .line 108
++    .line 116
 +    invoke-static {}, Lcom/easd/app/audio/TmEffectBus;->normalAndroidAudio()V
 +
-+    .line 109
++    .line 117
 +    sget-object v1, Lcom/easd/app/audio/TmEffectBus;->bus:Lcom/easd/app/audio/TmEffectBus;
 +
 +    invoke-virtual {v1}, Lcom/easd/app/audio/TmEffectBus;->checkLive()V
@@ -1594,17 +2005,17 @@
 +    .catch Ljava/lang/LinkageError; {:try_start_13 .. :try_end_42} :catch_44
 +    .catchall {:try_start_13 .. :try_end_42} :catchall_90
 +
-+    .line 111
++    .line 119
 +    :cond_42
 +    monitor-exit v0
 +
 +    return v5
 +
-+    .line 116
++    .line 124
 +    :catch_44
 +    move-exception v1
 +
-+    .line 117
++    .line 125
 +    :try_start_45
 +    new-instance v5, Ljava/lang/StringBuilder;
 +
@@ -1634,7 +2045,7 @@
 +
 +    sput-object v1, Lcom/easd/app/audio/TmEffectBus;->detail:Ljava/lang/String;
 +
-+    .line 118
++    .line 126
 +    invoke-static {}, Ljava/lang/System;->nanoTime()J
 +
 +    move-result-wide v5
@@ -1645,16 +2056,16 @@
 +    :try_end_69
 +    .catchall {:try_start_45 .. :try_end_69} :catchall_90
 +
-+    .line 119
++    .line 127
 +    monitor-exit v0
 +
 +    return v2
 +
-+    .line 112
++    .line 120
 +    :catch_6b
 +    move-exception v1
 +
-+    .line 113
++    .line 121
 +    :try_start_6c
 +    new-instance v5, Ljava/lang/StringBuilder;
 +
@@ -1680,7 +2091,7 @@
 +
 +    sput-object v1, Lcom/easd/app/audio/TmEffectBus;->detail:Ljava/lang/String;
 +
-+    .line 114
++    .line 122
 +    invoke-static {}, Ljava/lang/System;->nanoTime()J
 +
 +    move-result-wide v5
@@ -1691,19 +2102,19 @@
 +    :try_end_8c
 +    .catchall {:try_start_6c .. :try_end_8c} :catchall_90
 +
-+    .line 115
++    .line 123
 +    monitor-exit v0
 +
 +    return v2
 +
-+    .line 102
++    .line 110
 +    :cond_8e
 +    :goto_8e
 +    monitor-exit v0
 +
 +    return v2
 +
-+    .line 101
++    .line 109
 +    :catchall_90
 +    move-exception v1
 +
@@ -1715,10 +2126,41 @@
 +    throw v1
 +.end method
 +
++.method private isQuarantined()Z
++    .registers 2
++
++    .line 155
++    iget-boolean v0, p0, Lcom/easd/app/audio/TmEffectBus;->restricted:Z
++
++    if-nez v0, :cond_f
++
++    iget-boolean v0, p0, Lcom/easd/app/audio/TmEffectBus;->uncertainAllocation:Z
++
++    if-eqz v0, :cond_d
++
++    iget v0, p0, Lcom/easd/app/audio/TmEffectBus;->slot:I
++
++    if-gez v0, :cond_d
++
++    goto :goto_f
++
++    :cond_d
++    const/4 v0, 0x0
++
++    goto :goto_10
++
++    :cond_f
++    :goto_f
++    const/4 v0, 0x1
++
++    :goto_10
++    return v0
++.end method
++
 +.method private static normalAndroidAudio()V
 +    .registers 2
 +
-+    .line 143
++    .line 242
 +    sget-object v0, Lcom/easd/app/audio/TmEffectBus;->androidAudio:Landroid/media/AudioManager;
 +
 +    if-eqz v0, :cond_e
@@ -1743,7 +2185,7 @@
 +
 +    invoke-static {v0, v1}, Lcom/easd/app/audio/TmEffectBus;->require(ZLjava/lang/String;)V
 +
-+    .line 144
++    .line 243
 +    return-void
 +.end method
 +
@@ -1754,54 +2196,64 @@
 +
 +    monitor-enter v0
 +
-+    .line 70
++    .line 72
 +    :try_start_3
 +    invoke-static {}, Ljava/lang/System;->nanoTime()J
 +
 +    move-result-wide v1
 +
-+    .line 71
-+    sget-object v3, Lcom/easd/app/audio/TmEffectBus;->bus:Lcom/easd/app/audio/TmEffectBus;
++    .line 73
++    sget-object v3, Lcom/easd/app/audio/TmEffectBus;->unsupported:Ljava/lang/String;
 +
-+    if-eqz v3, :cond_21
++    invoke-virtual {v3}, Ljava/lang/String;->isEmpty()Z
 +
-+    sget-object v3, Lcom/easd/app/audio/TmEffectBus;->bus:Lcom/easd/app/audio/TmEffectBus;
++    move-result v3
 +
-+    iget-boolean v3, v3, Lcom/easd/app/audio/TmEffectBus;->restricted:Z
++    if-nez v3, :cond_13
 +
-+    if-nez v3, :cond_1d
-+
-+    sget-object v3, Lcom/easd/app/audio/TmEffectBus;->bus:Lcom/easd/app/audio/TmEffectBus;
-+
-+    iget-boolean v3, v3, Lcom/easd/app/audio/TmEffectBus;->uncertainAllocation:Z
-+
-+    if-eqz v3, :cond_21
-+
-+    sget-object v3, Lcom/easd/app/audio/TmEffectBus;->bus:Lcom/easd/app/audio/TmEffectBus;
-+
-+    iget v3, v3, Lcom/easd/app/audio/TmEffectBus;->slot:I
-+
-+    if-gez v3, :cond_21
-+
-+    :cond_1d
-+    sget-object p0, Lcom/easd/app/audio/TmEffectBus;->detail:Ljava/lang/String;
-+    :try_end_1f
-+    .catchall {:try_start_3 .. :try_end_1f} :catchall_cf
++    sget-object p0, Lcom/easd/app/audio/TmEffectBus;->unsupported:Ljava/lang/String;
++    :try_end_11
++    .catchall {:try_start_3 .. :try_end_11} :catchall_104
 +
 +    monitor-exit v0
 +
 +    return-object p0
 +
-+    .line 72
-+    :cond_21
-+    :try_start_21
++    .line 74
++    :cond_13
++    :try_start_13
++    sget-object v3, Lcom/easd/app/audio/TmEffectBus;->bus:Lcom/easd/app/audio/TmEffectBus;
++
++    if-eqz v3, :cond_25
++
++    sget-object v3, Lcom/easd/app/audio/TmEffectBus;->bus:Lcom/easd/app/audio/TmEffectBus;
++
++    invoke-direct {v3}, Lcom/easd/app/audio/TmEffectBus;->isQuarantined()Z
++
++    move-result v3
++
++    if-eqz v3, :cond_25
++
++    invoke-static {}, Lcom/easd/app/audio/TmEffectBus;->status()Ljava/lang/String;
++
++    move-result-object p0
++    :try_end_23
++    .catchall {:try_start_13 .. :try_end_23} :catchall_104
++
++    monitor-exit v0
++
++    return-object p0
++
++    .line 75
++    :cond_25
++    :try_start_25
 +    sget-wide v3, Lcom/easd/app/audio/TmEffectBus;->retryAt:J
 +
 +    const-wide/16 v5, 0x0
 +
 +    cmp-long v7, v3, v5
 +
-+    if-eqz v7, :cond_35
++    if-eqz v7, :cond_39
 +
 +    sget-wide v3, Lcom/easd/app/audio/TmEffectBus;->retryAt:J
 +
@@ -1809,31 +2261,31 @@
 +
 +    cmp-long v7, v3, v5
 +
-+    if-gez v7, :cond_35
++    if-gez v7, :cond_39
 +
 +    sget-object p0, Lcom/easd/app/audio/TmEffectBus;->detail:Ljava/lang/String;
-+    :try_end_33
-+    .catchall {:try_start_21 .. :try_end_33} :catchall_cf
++    :try_end_37
++    .catchall {:try_start_25 .. :try_end_37} :catchall_104
 +
 +    monitor-exit v0
 +
 +    return-object p0
 +
-+    .line 74
-+    :cond_35
++    .line 77
++    :cond_39
 +    const-wide/32 v3, 0x59682f00
 +
-+    :try_start_38
++    :try_start_3c
 +    sget-object v7, Lcom/easd/app/audio/TmEffectBus;->bus:Lcom/easd/app/audio/TmEffectBus;
 +
-+    if-nez v7, :cond_6f
++    if-nez v7, :cond_a0
 +
-+    .line 75
++    .line 78
 +    invoke-virtual {p0}, Landroid/content/Context;->getApplicationContext()Landroid/content/Context;
 +
 +    move-result-object p0
 +
-+    .line 76
++    .line 79
 +    const-string v7, "audio"
 +
 +    invoke-virtual {p0, v7}, Landroid/content/Context;->getSystemService(Ljava/lang/String;)Ljava/lang/Object;
@@ -1843,8 +2295,13 @@
 +    check-cast v7, Landroid/media/AudioManager;
 +
 +    sput-object v7, Lcom/easd/app/audio/TmEffectBus;->androidAudio:Landroid/media/AudioManager;
++    :try_end_4e
++    .catch Ljava/lang/Exception; {:try_start_3c .. :try_end_4e} :catch_de
++    .catch Ljava/lang/LinkageError; {:try_start_3c .. :try_end_4e} :catch_b4
++    .catchall {:try_start_3c .. :try_end_4e} :catchall_104
 +
-+    .line 77
++    .line 81
++    :try_start_4e
 +    const-string v7, "com.hkmc.media.MicomAudioManager"
 +
 +    invoke-static {v7}, Ljava/lang/Class;->forName(Ljava/lang/String;)Ljava/lang/Class;
@@ -1861,7 +2318,7 @@
 +
 +    aput-object v10, v9, v11
 +
-+    .line 78
++    .line 82
 +    invoke-virtual {v7, v9}, Ljava/lang/Class;->getConstructor([Ljava/lang/Class;)Ljava/lang/reflect/Constructor;
 +
 +    move-result-object v7
@@ -1874,7 +2331,7 @@
 +
 +    move-result-object v7
 +
-+    .line 79
++    .line 83
 +    new-instance v8, Lcom/easd/app/audio/TmEffectBus;
 +
 +    invoke-virtual {p0}, Landroid/content/Context;->getPackageName()Ljava/lang/String;
@@ -1884,44 +2341,117 @@
 +    invoke-direct {v8, v7, p0}, Lcom/easd/app/audio/TmEffectBus;-><init>(Ljava/lang/Object;Ljava/lang/String;)V
 +
 +    sput-object v8, Lcom/easd/app/audio/TmEffectBus;->bus:Lcom/easd/app/audio/TmEffectBus;
++    :try_end_73
++    .catch Ljava/lang/ClassNotFoundException; {:try_start_4e .. :try_end_73} :catch_78
++    .catch Ljava/lang/NoSuchMethodException; {:try_start_4e .. :try_end_73} :catch_76
++    .catch Ljava/lang/LinkageError; {:try_start_4e .. :try_end_73} :catch_74
++    .catch Ljava/lang/Exception; {:try_start_4e .. :try_end_73} :catch_de
++    .catchall {:try_start_4e .. :try_end_73} :catchall_104
 +
-+    .line 81
-+    :cond_6f
-+    invoke-static {}, Lcom/easd/app/audio/TmEffectBus;->normalAndroidAudio()V
-+
-+    .line 82
-+    sget-object p0, Lcom/easd/app/audio/TmEffectBus;->bus:Lcom/easd/app/audio/TmEffectBus;
-+
-+    invoke-virtual {p0}, Lcom/easd/app/audio/TmEffectBus;->acquire()V
-+
-+    .line 83
-+    sput-wide v5, Lcom/easd/app/audio/TmEffectBus;->retryAt:J
++    .line 87
++    goto :goto_a0
 +
 +    .line 84
-+    sput-wide v5, Lcom/easd/app/audio/TmEffectBus;->recheckAt:J
++    :catch_74
++    move-exception p0
++
++    goto :goto_79
++
++    :catch_76
++    move-exception p0
++
++    goto :goto_79
++
++    :catch_78
++    move-exception p0
 +
 +    .line 85
-+    const-string p0, "BT 15 / CH4 / VG64 / PCM 44.1 kHz stereo / stream 12"
++    :goto_79
++    :try_start_79
++    new-instance v5, Ljava/lang/StringBuilder;
 +
-+    sput-object p0, Lcom/easd/app/audio/TmEffectBus;->detail:Ljava/lang/String;
++    invoke-direct {v5}, Ljava/lang/StringBuilder;-><init>()V
++
++    const-string v6, "BT MIX: \ud5e4\ub4dc\uc720\ub2db \uc624\ub514\uc624 API \ubbf8\uc9c0\uc6d0 ("
++
++    invoke-virtual {v5, v6}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
++
++    move-result-object v5
++
++    invoke-virtual {p0}, Ljava/lang/Object;->getClass()Ljava/lang/Class;
++
++    move-result-object p0
++
++    invoke-virtual {p0}, Ljava/lang/Class;->getSimpleName()Ljava/lang/String;
++
++    move-result-object p0
++
++    invoke-virtual {v5, p0}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
++
++    move-result-object p0
++
++    const-string v5, ")"
++
++    invoke-virtual {p0, v5}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
++
++    move-result-object p0
++
++    invoke-virtual {p0}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
++
++    move-result-object p0
++
++    sput-object p0, Lcom/easd/app/audio/TmEffectBus;->unsupported:Ljava/lang/String;
 +
 +    .line 86
-+    const-string p0, ""
-+    :try_end_81
-+    .catch Ljava/lang/Exception; {:try_start_38 .. :try_end_81} :catch_ab
-+    .catch Ljava/lang/LinkageError; {:try_start_38 .. :try_end_81} :catch_83
-+    .catchall {:try_start_38 .. :try_end_81} :catchall_cf
++    sget-object p0, Lcom/easd/app/audio/TmEffectBus;->unsupported:Ljava/lang/String;
++    :try_end_9e
++    .catch Ljava/lang/Exception; {:try_start_79 .. :try_end_9e} :catch_de
++    .catch Ljava/lang/LinkageError; {:try_start_79 .. :try_end_9e} :catch_b4
++    .catchall {:try_start_79 .. :try_end_9e} :catchall_104
 +
 +    monitor-exit v0
 +
 +    return-object p0
 +
++    .line 89
++    :cond_a0
++    :goto_a0
++    :try_start_a0
++    invoke-static {}, Lcom/easd/app/audio/TmEffectBus;->normalAndroidAudio()V
++
++    .line 90
++    sget-object p0, Lcom/easd/app/audio/TmEffectBus;->bus:Lcom/easd/app/audio/TmEffectBus;
++
++    invoke-virtual {p0}, Lcom/easd/app/audio/TmEffectBus;->acquire()V
++
++    .line 91
++    sput-wide v5, Lcom/easd/app/audio/TmEffectBus;->retryAt:J
++
 +    .line 92
-+    :catch_83
-+    move-exception p0
++    sput-wide v5, Lcom/easd/app/audio/TmEffectBus;->recheckAt:J
 +
 +    .line 93
-+    :try_start_84
++    const-string p0, "BT 15 / CH4 / VG64 / PCM 44.1 kHz stereo / stream 12"
++
++    sput-object p0, Lcom/easd/app/audio/TmEffectBus;->detail:Ljava/lang/String;
++
++    .line 94
++    const-string p0, ""
++    :try_end_b2
++    .catch Ljava/lang/Exception; {:try_start_a0 .. :try_end_b2} :catch_de
++    .catch Ljava/lang/LinkageError; {:try_start_a0 .. :try_end_b2} :catch_b4
++    .catchall {:try_start_a0 .. :try_end_b2} :catchall_104
++
++    monitor-exit v0
++
++    return-object p0
++
++    .line 100
++    :catch_b4
++    move-exception p0
++
++    .line 101
++    :try_start_b5
 +    new-instance v5, Ljava/lang/StringBuilder;
 +
 +    invoke-direct {v5}, Ljava/lang/StringBuilder;-><init>()V
@@ -1950,29 +2480,31 @@
 +
 +    sput-object p0, Lcom/easd/app/audio/TmEffectBus;->detail:Ljava/lang/String;
 +
-+    .line 94
++    .line 102
 +    invoke-static {}, Lcom/easd/app/audio/TmEffectBus;->cleanupAfterFailure()V
 +
-+    .line 95
++    .line 103
 +    add-long/2addr v1, v3
 +
 +    sput-wide v1, Lcom/easd/app/audio/TmEffectBus;->retryAt:J
 +
-+    .line 96
-+    sget-object p0, Lcom/easd/app/audio/TmEffectBus;->detail:Ljava/lang/String;
-+    :try_end_a9
-+    .catchall {:try_start_84 .. :try_end_a9} :catchall_cf
++    .line 104
++    invoke-static {}, Lcom/easd/app/audio/TmEffectBus;->status()Ljava/lang/String;
++
++    move-result-object p0
++    :try_end_dc
++    .catchall {:try_start_b5 .. :try_end_dc} :catchall_104
 +
 +    monitor-exit v0
 +
 +    return-object p0
 +
-+    .line 87
-+    :catch_ab
++    .line 95
++    :catch_de
 +    move-exception p0
 +
-+    .line 88
-+    :try_start_ac
++    .line 96
++    :try_start_df
 +    new-instance v5, Ljava/lang/StringBuilder;
 +
 +    invoke-direct {v5}, Ljava/lang/StringBuilder;-><init>()V
@@ -1997,31 +2529,33 @@
 +
 +    sput-object p0, Lcom/easd/app/audio/TmEffectBus;->detail:Ljava/lang/String;
 +
-+    .line 89
++    .line 97
 +    invoke-static {}, Lcom/easd/app/audio/TmEffectBus;->cleanupAfterFailure()V
 +
-+    .line 90
++    .line 98
 +    add-long/2addr v1, v3
 +
 +    sput-wide v1, Lcom/easd/app/audio/TmEffectBus;->retryAt:J
 +
-+    .line 91
-+    sget-object p0, Lcom/easd/app/audio/TmEffectBus;->detail:Ljava/lang/String;
-+    :try_end_cd
-+    .catchall {:try_start_ac .. :try_end_cd} :catchall_cf
++    .line 99
++    invoke-static {}, Lcom/easd/app/audio/TmEffectBus;->status()Ljava/lang/String;
++
++    move-result-object p0
++    :try_end_102
++    .catchall {:try_start_df .. :try_end_102} :catchall_104
 +
 +    monitor-exit v0
 +
 +    return-object p0
 +
-+    .line 69
-+    :catchall_cf
++    .line 71
++    :catchall_104
 +    move-exception p0
 +
-+    :try_start_d0
++    :try_start_105
 +    monitor-exit v0
-+    :try_end_d1
-+    .catchall {:try_start_d0 .. :try_end_d1} :catchall_cf
++    :try_end_106
++    .catchall {:try_start_105 .. :try_end_106} :catchall_104
 +
 +    throw p0
 +.end method
@@ -2034,7 +2568,7 @@
 +        }
 +    .end annotation
 +
-+    .line 155
++    .line 254
 +    iget-boolean v0, p0, Lcom/easd/app/audio/TmEffectBus;->ownerLost:Z
 +
 +    const/4 v1, 0x1
@@ -2045,7 +2579,7 @@
 +
 +    invoke-static {v0, v2}, Lcom/easd/app/audio/TmEffectBus;->require(ZLjava/lang/String;)V
 +
-+    .line 156
++    .line 255
 +    iget-object v0, p0, Lcom/easd/app/audio/TmEffectBus;->params:Ljava/lang/reflect/Method;
 +
 +    iget-object v2, p0, Lcom/easd/app/audio/TmEffectBus;->manager:Ljava/lang/Object;
@@ -2066,7 +2600,7 @@
 +
 +    move-result-object v0
 +
-+    .line 157
++    .line 256
 +    if-eqz v0, :cond_42
 +
 +    iget-object v2, p0, Lcom/easd/app/audio/TmEffectBus;->owner:Ljava/lang/String;
@@ -2105,17 +2639,17 @@
 +
 +    if-eqz v2, :cond_42
 +
-+    .line 162
++    .line 261
 +    return-object v0
 +
-+    .line 158
++    .line 257
 +    :cond_42
 +    iput-boolean v1, p0, Lcom/easd/app/audio/TmEffectBus;->restricted:Z
 +
-+    .line 159
++    .line 258
 +    iput-boolean v1, p0, Lcom/easd/app/audio/TmEffectBus;->ownerLost:Z
 +
-+    .line 160
++    .line 259
 +    new-instance v0, Ljava/lang/IllegalStateException;
 +
 +    const-string v1, "\ucc44\ub110 \uc18c\uc720\uc790/\ubc88\ud638 \ubd88\uc77c\uce58"
@@ -2132,7 +2666,7 @@
 +
 +    monitor-enter v0
 +
-+    .line 126
++    .line 225
 +    :try_start_3
 +    new-instance v1, Ljava/lang/StringBuilder;
 +
@@ -2154,7 +2688,7 @@
 +
 +    sput-object p0, Lcom/easd/app/audio/TmEffectBus;->detail:Ljava/lang/String;
 +
-+    .line 127
++    .line 226
 +    invoke-static {}, Ljava/lang/System;->nanoTime()J
 +
 +    move-result-wide v1
@@ -2167,12 +2701,12 @@
 +    :try_end_24
 +    .catchall {:try_start_3 .. :try_end_24} :catchall_26
 +
-+    .line 128
++    .line 227
 +    monitor-exit v0
 +
 +    return-void
 +
-+    .line 125
++    .line 224
 +    :catchall_26
 +    move-exception p0
 +
@@ -2184,16 +2718,407 @@
 +    throw p0
 +.end method
 +
++.method private varargs readForReport(Ljava/lang/reflect/Method;[Ljava/lang/Object;)Ljava/lang/Object;
++    .registers 4
++
++    .line 200
++    :try_start_0
++    iget-object v0, p0, Lcom/easd/app/audio/TmEffectBus;->manager:Ljava/lang/Object;
++
++    invoke-virtual {p1, v0, p2}, Ljava/lang/reflect/Method;->invoke(Ljava/lang/Object;[Ljava/lang/Object;)Ljava/lang/Object;
++
++    move-result-object p1
++    :try_end_6
++    .catch Ljava/lang/Exception; {:try_start_0 .. :try_end_6} :catch_9
++    .catch Ljava/lang/LinkageError; {:try_start_0 .. :try_end_6} :catch_7
++
++    return-object p1
++
++    .line 201
++    :catch_7
++    move-exception p1
++
++    goto :goto_a
++
++    :catch_9
++    move-exception p1
++
++    :goto_a
++    new-instance p2, Ljava/lang/StringBuilder;
++
++    invoke-direct {p2}, Ljava/lang/StringBuilder;-><init>()V
++
++    const-string v0, "unavailable ("
++
++    invoke-virtual {p2, v0}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
++
++    move-result-object p2
++
++    invoke-virtual {p1}, Ljava/lang/Object;->getClass()Ljava/lang/Class;
++
++    move-result-object p1
++
++    invoke-virtual {p1}, Ljava/lang/Class;->getSimpleName()Ljava/lang/String;
++
++    move-result-object p1
++
++    invoke-virtual {p2, p1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
++
++    move-result-object p1
++
++    const-string p2, ")"
++
++    invoke-virtual {p1, p2}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
++
++    move-result-object p1
++
++    invoke-virtual {p1}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
++
++    move-result-object p1
++
++    return-object p1
++.end method
++
++.method private rearm()V
++    .registers 7
++    .annotation system Ldalvik/annotation/Throws;
++        value = {
++            Ljava/lang/Exception;
++        }
++    .end annotation
++
++    .line 159
++    iget v0, p0, Lcom/easd/app/audio/TmEffectBus;->slot:I
++
++    const/16 v1, 0x46
++
++    const/4 v2, 0x1
++
++    const/4 v3, 0x0
++
++    if-le v0, v1, :cond_e
++
++    iget-boolean v0, p0, Lcom/easd/app/audio/TmEffectBus;->ownerLost:Z
++
++    if-nez v0, :cond_e
++
++    const/4 v0, 0x1
++
++    goto :goto_f
++
++    :cond_e
++    const/4 v0, 0x0
++
++    :goto_f
++    const-string v1, "\ucc44\ub110 \uc2dd\ubcc4 \ub610\ub294 \uc18c\uc720\uad8c \ubbf8\ud655\uc778 \u00b7 \uc571 \uc7ac\uc2dc\uc791 \ud544\uc694"
++
++    invoke-static {v0, v1}, Lcom/easd/app/audio/TmEffectBus;->require(ZLjava/lang/String;)V
++
++    .line 160
++    invoke-direct {p0}, Lcom/easd/app/audio/TmEffectBus;->available()V
++
++    .line 161
++    invoke-direct {p0}, Lcom/easd/app/audio/TmEffectBus;->owned()Ljava/lang/Object;
++
++    .line 162
++    sget-object v0, Ljava/lang/Boolean;->FALSE:Ljava/lang/Boolean;
++
++    iget-object v1, p0, Lcom/easd/app/audio/TmEffectBus;->stack:Ljava/lang/reflect/Method;
++
++    iget-object v4, p0, Lcom/easd/app/audio/TmEffectBus;->manager:Ljava/lang/Object;
++
++    iget v5, p0, Lcom/easd/app/audio/TmEffectBus;->slot:I
++
++    invoke-static {v5}, Ljava/lang/Integer;->valueOf(I)Ljava/lang/Integer;
++
++    move-result-object v5
++
++    new-array v2, v2, [Ljava/lang/Object;
++
++    aput-object v5, v2, v3
++
++    invoke-virtual {v1, v4, v2}, Ljava/lang/reflect/Method;->invoke(Ljava/lang/Object;[Ljava/lang/Object;)Ljava/lang/Object;
++
++    move-result-object v1
++
++    invoke-virtual {v0, v1}, Ljava/lang/Boolean;->equals(Ljava/lang/Object;)Z
++
++    move-result v0
++
++    const-string v1, "\uc774\uc804 \ucc44\ub110\uc774 \uc5ec\uc804\ud788 \ud65c\uc131 \uc0c1\ud0dc"
++
++    invoke-static {v0, v1}, Lcom/easd/app/audio/TmEffectBus;->require(ZLjava/lang/String;)V
++
++    .line 163
++    iput-boolean v3, p0, Lcom/easd/app/audio/TmEffectBus;->attempted:Z
++
++    .line 164
++    iput-boolean v3, p0, Lcom/easd/app/audio/TmEffectBus;->confirmed:Z
++
++    .line 165
++    iput-boolean v3, p0, Lcom/easd/app/audio/TmEffectBus;->restricted:Z
++
++    .line 166
++    return-void
++.end method
++
++.method public static report()Ljava/lang/String;
++    .registers 5
++
++    .line 170
++    new-instance v0, Ljava/lang/StringBuilder;
++
++    const-string v1, "# BT MIX target=V039.001.260902"
++
++    invoke-direct {v0, v1}, Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V
++
++    const-string v1, " Android Build.DISPLAY="
++
++    .line 171
++    invoke-virtual {v0, v1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
++
++    move-result-object v0
++
++    sget-object v1, Landroid/os/Build;->DISPLAY:Ljava/lang/String;
++
++    invoke-virtual {v0, v1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
++
++    move-result-object v0
++
++    const-string v1, " Android Build.VERSION.INCREMENTAL="
++
++    .line 172
++    invoke-virtual {v0, v1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
++
++    move-result-object v0
++
++    sget-object v1, Landroid/os/Build$VERSION;->INCREMENTAL:Ljava/lang/String;
++
++    invoke-virtual {v0, v1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
++
++    move-result-object v0
++
++    .line 176
++    const-class v1, Lcom/easd/app/audio/TmEffectBus;
++
++    monitor-enter v1
++
++    .line 177
++    :try_start_22
++    const-string v2, " status="
++
++    invoke-virtual {v0, v2}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
++
++    move-result-object v2
++
++    invoke-static {}, Lcom/easd/app/audio/TmEffectBus;->status()Ljava/lang/String;
++
++    move-result-object v3
++
++    invoke-virtual {v2, v3}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
++
++    move-result-object v2
++
++    const/16 v3, 0xa
++
++    invoke-virtual {v2, v3}, Ljava/lang/StringBuilder;->append(C)Ljava/lang/StringBuilder;
++
++    .line 178
++    sget-object v2, Lcom/easd/app/audio/TmEffectBus;->bus:Lcom/easd/app/audio/TmEffectBus;
++
++    .line 179
++    if-nez v2, :cond_45
++
++    const-string v2, "# BT MIX OEM adapter unavailable or unopened\n"
++
++    invoke-virtual {v0, v2}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
++
++    move-result-object v0
++
++    invoke-virtual {v0}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
++
++    move-result-object v0
++
++    monitor-exit v1
++
++    return-object v0
++
++    .line 180
++    :cond_45
++    iget v3, v2, Lcom/easd/app/audio/TmEffectBus;->slot:I
++
++    .line 181
++    invoke-direct {v2}, Lcom/easd/app/audio/TmEffectBus;->isQuarantined()Z
++
++    move-result v4
++
++    .line 182
++    monitor-exit v1
++    :try_end_4c
++    .catchall {:try_start_22 .. :try_end_4c} :catchall_54
++
++    .line 183
++    invoke-direct {v2, v0, v3, v4}, Lcom/easd/app/audio/TmEffectBus;->appendReport(Ljava/lang/StringBuilder;IZ)V
++
++    .line 184
++    invoke-virtual {v0}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
++
++    move-result-object v0
++
++    return-object v0
++
++    .line 182
++    :catchall_54
++    move-exception v0
++
++    :try_start_55
++    monitor-exit v1
++    :try_end_56
++    .catchall {:try_start_55 .. :try_end_56} :catchall_54
++
++    throw v0
++.end method
++
++.method public static declared-synchronized requestRetry()Ljava/lang/String;
++    .registers 4
++
++    const-class v0, Lcom/easd/app/audio/TmEffectBus;
++
++    monitor-enter v0
++
++    .line 140
++    :try_start_3
++    sget-object v1, Lcom/easd/app/audio/TmEffectBus;->unsupported:Ljava/lang/String;
++
++    invoke-virtual {v1}, Ljava/lang/String;->isEmpty()Z
++
++    move-result v1
++
++    if-nez v1, :cond_f
++
++    sget-object v1, Lcom/easd/app/audio/TmEffectBus;->unsupported:Ljava/lang/String;
++    :try_end_d
++    .catchall {:try_start_3 .. :try_end_d} :catchall_4a
++
++    monitor-exit v0
++
++    return-object v1
++
++    .line 141
++    :cond_f
++    :try_start_f
++    sget-object v1, Lcom/easd/app/audio/TmEffectBus;->bus:Lcom/easd/app/audio/TmEffectBus;
++
++    if-eqz v1, :cond_40
++
++    sget-object v1, Lcom/easd/app/audio/TmEffectBus;->bus:Lcom/easd/app/audio/TmEffectBus;
++
++    invoke-direct {v1}, Lcom/easd/app/audio/TmEffectBus;->isQuarantined()Z
++
++    move-result v1
++    :try_end_19
++    .catchall {:try_start_f .. :try_end_19} :catchall_4a
++
++    if-eqz v1, :cond_40
++
++    .line 143
++    :try_start_1b
++    invoke-static {}, Lcom/easd/app/audio/TmEffectBus;->normalAndroidAudio()V
++
++    .line 144
++    sget-object v1, Lcom/easd/app/audio/TmEffectBus;->bus:Lcom/easd/app/audio/TmEffectBus;
++
++    invoke-direct {v1}, Lcom/easd/app/audio/TmEffectBus;->rearm()V
++    :try_end_23
++    .catch Ljava/lang/Exception; {:try_start_1b .. :try_end_23} :catch_26
++    .catch Ljava/lang/LinkageError; {:try_start_1b .. :try_end_23} :catch_24
++    .catchall {:try_start_1b .. :try_end_23} :catchall_4a
++
++    .line 147
++    goto :goto_40
++
++    .line 145
++    :catch_24
++    move-exception v1
++
++    goto :goto_27
++
++    :catch_26
++    move-exception v1
++
++    .line 146
++    :goto_27
++    :try_start_27
++    new-instance v2, Ljava/lang/StringBuilder;
++
++    invoke-direct {v2}, Ljava/lang/StringBuilder;-><init>()V
++
++    const-string v3, "BT MIX \uc7ac\uc2dc\ub3c4 \ubcf4\ub958: "
++
++    invoke-virtual {v2, v3}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
++
++    move-result-object v2
++
++    invoke-static {v1}, Lcom/easd/app/audio/TmEffectBus;->describe(Ljava/lang/Throwable;)Ljava/lang/String;
++
++    move-result-object v1
++
++    invoke-virtual {v2, v1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
++
++    move-result-object v1
++
++    invoke-virtual {v1}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
++
++    move-result-object v1
++    :try_end_3e
++    .catchall {:try_start_27 .. :try_end_3e} :catchall_4a
++
++    monitor-exit v0
++
++    return-object v1
++
++    .line 149
++    :cond_40
++    :goto_40
++    const-wide/16 v1, 0x0
++
++    :try_start_42
++    sput-wide v1, Lcom/easd/app/audio/TmEffectBus;->retryAt:J
++
++    .line 150
++    sput-wide v1, Lcom/easd/app/audio/TmEffectBus;->recheckAt:J
++
++    .line 151
++    const-string v1, "BT MIX \uc7ac\uc2dc\ub3c4 \uc900\ube44 \u00b7 \ube14\ub8e8\ud22c\uc2a4 \uc74c\uc545\uacfc \uc0ac\uc6b4\ub4dc\ub97c \ucf1c \uc8fc\uc138\uc694"
++    :try_end_48
++    .catchall {:try_start_42 .. :try_end_48} :catchall_4a
++
++    monitor-exit v0
++
++    return-object v1
++
++    .line 139
++    :catchall_4a
++    move-exception v1
++
++    :try_start_4b
++    monitor-exit v0
++    :try_end_4c
++    .catchall {:try_start_4b .. :try_end_4c} :catchall_4a
++
++    throw v1
++.end method
++
 +.method private static require(ZLjava/lang/String;)V
 +    .registers 2
 +
-+    .line 264
++    .line 363
 +    if-eqz p0, :cond_3
 +
-+    .line 265
++    .line 364
 +    return-void
 +
-+    .line 264
++    .line 363
 +    :cond_3
 +    new-instance p0, Ljava/lang/IllegalStateException;
 +
@@ -2210,7 +3135,7 @@
 +        }
 +    .end annotation
 +
-+    .line 226
++    .line 325
 +    const/4 v0, 0x1
 +
 +    :try_start_1
@@ -2232,7 +3157,7 @@
 +
 +    move-result v1
 +
-+    .line 227
++    .line 326
 +    if-ltz v1, :cond_15
 +
 +    const/4 v3, 0x1
@@ -2244,10 +3169,10 @@
 +    :try_end_1a
 +    .catch Ljava/lang/Exception; {:try_start_1 .. :try_end_1a} :catch_2f
 +
-+    .line 231
++    .line 330
 +    nop
 +
-+    .line 232
++    .line 331
 +    iget v2, p0, Lcom/easd/app/audio/TmEffectBus;->slot:I
 +
 +    if-ltz v2, :cond_2e
@@ -2258,11 +3183,11 @@
 +
 +    goto :goto_2e
 +
-+    .line 233
++    .line 332
 +    :cond_24
 +    iput-boolean v0, p0, Lcom/easd/app/audio/TmEffectBus;->restricted:Z
 +
-+    .line 234
++    .line 333
 +    new-instance v0, Ljava/lang/IllegalStateException;
 +
 +    const-string v1, "\ubcf4\uc870 \ucc44\ub110\uc774 \uc74c\uc545 \uc18c\uc2a4\ub97c \uc810\uc720\ud568"
@@ -2271,23 +3196,23 @@
 +
 +    throw v0
 +
-+    .line 236
++    .line 335
 +    :cond_2e
 +    :goto_2e
 +    return v1
 +
-+    .line 228
++    .line 327
 +    :catch_2f
 +    move-exception v1
 +
-+    .line 229
++    .line 328
 +    iget-boolean v2, p0, Lcom/easd/app/audio/TmEffectBus;->attempted:Z
 +
 +    if-eqz v2, :cond_36
 +
 +    iput-boolean v0, p0, Lcom/easd/app/audio/TmEffectBus;->restricted:Z
 +
-+    .line 230
++    .line 329
 +    :cond_36
 +    throw v1
 +.end method
@@ -2300,12 +3225,12 @@
 +        }
 +    .end annotation
 +
-+    .line 259
++    .line 358
 +    invoke-virtual {p0, p1, p2}, Ljava/lang/reflect/Method;->invoke(Ljava/lang/Object;[Ljava/lang/Object;)Ljava/lang/Object;
 +
 +    move-result-object p1
 +
-+    .line 260
++    .line 359
 +    invoke-virtual {p0}, Ljava/lang/reflect/Method;->getReturnType()Ljava/lang/Class;
 +
 +    move-result-object p2
@@ -2358,35 +3283,123 @@
 +
 +    invoke-static {p1, p0}, Lcom/easd/app/audio/TmEffectBus;->require(ZLjava/lang/String;)V
 +
-+    .line 261
++    .line 360
 +    return-void
 +.end method
 +
 +.method public static declared-synchronized status()Ljava/lang/String;
-+    .registers 2
++    .registers 4
 +
 +    const-class v0, Lcom/easd/app/audio/TmEffectBus;
 +
 +    monitor-enter v0
 +
-+    .line 123
++    .line 132
 +    :try_start_3
-+    sget-object v1, Lcom/easd/app/audio/TmEffectBus;->detail:Ljava/lang/String;
-+    :try_end_5
-+    .catchall {:try_start_3 .. :try_end_5} :catchall_7
++    sget-object v1, Lcom/easd/app/audio/TmEffectBus;->unsupported:Ljava/lang/String;
++
++    invoke-virtual {v1}, Ljava/lang/String;->isEmpty()Z
++
++    move-result v1
++
++    if-nez v1, :cond_f
++
++    sget-object v1, Lcom/easd/app/audio/TmEffectBus;->unsupported:Ljava/lang/String;
++    :try_end_d
++    .catchall {:try_start_3 .. :try_end_d} :catchall_47
 +
 +    monitor-exit v0
 +
 +    return-object v1
 +
-+    .line 123
-+    :catchall_7
++    .line 133
++    :cond_f
++    :try_start_f
++    sget-object v1, Lcom/easd/app/audio/TmEffectBus;->bus:Lcom/easd/app/audio/TmEffectBus;
++
++    if-eqz v1, :cond_43
++
++    sget-object v1, Lcom/easd/app/audio/TmEffectBus;->bus:Lcom/easd/app/audio/TmEffectBus;
++
++    invoke-direct {v1}, Lcom/easd/app/audio/TmEffectBus;->isQuarantined()Z
++
++    move-result v1
++
++    if-nez v1, :cond_1c
++
++    goto :goto_43
++
++    .line 134
++    :cond_1c
++    sget-object v1, Lcom/easd/app/audio/TmEffectBus;->bus:Lcom/easd/app/audio/TmEffectBus;
++
++    iget-boolean v1, v1, Lcom/easd/app/audio/TmEffectBus;->ownerLost:Z
++
++    if-nez v1, :cond_2c
++
++    sget-object v1, Lcom/easd/app/audio/TmEffectBus;->bus:Lcom/easd/app/audio/TmEffectBus;
++
++    iget v1, v1, Lcom/easd/app/audio/TmEffectBus;->slot:I
++
++    if-gez v1, :cond_29
++
++    goto :goto_2c
++
++    :cond_29
++    const-string v1, " \u00b7 BT MIX \uc7ac\uc2dc\ub3c4 \ub610\ub294 \uc571 \uc7ac\uc2dc\uc791 \ud544\uc694"
++
++    goto :goto_2e
++
++    :cond_2c
++    :goto_2c
++    const-string v1, " \u00b7 \uc571 \uc7ac\uc2dc\uc791 \ud544\uc694"
++
++    .line 135
++    :goto_2e
++    new-instance v2, Ljava/lang/StringBuilder;
++
++    invoke-direct {v2}, Ljava/lang/StringBuilder;-><init>()V
++
++    sget-object v3, Lcom/easd/app/audio/TmEffectBus;->detail:Ljava/lang/String;
++
++    invoke-virtual {v2, v3}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
++
++    move-result-object v2
++
++    invoke-virtual {v2, v1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
++
++    move-result-object v1
++
++    invoke-virtual {v1}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
++
++    move-result-object v1
++    :try_end_41
++    .catchall {:try_start_f .. :try_end_41} :catchall_47
++
++    monitor-exit v0
++
++    return-object v1
++
++    .line 133
++    :cond_43
++    :goto_43
++    :try_start_43
++    sget-object v1, Lcom/easd/app/audio/TmEffectBus;->detail:Ljava/lang/String;
++    :try_end_45
++    .catchall {:try_start_43 .. :try_end_45} :catchall_47
++
++    monitor-exit v0
++
++    return-object v1
++
++    .line 131
++    :catchall_47
 +    move-exception v1
 +
-+    :try_start_8
++    :try_start_48
 +    monitor-exit v0
-+    :try_end_9
-+    .catchall {:try_start_8 .. :try_end_9} :catchall_7
++    :try_end_49
++    .catchall {:try_start_48 .. :try_end_49} :catchall_47
 +
 +    throw v1
 +.end method
@@ -2399,7 +3412,7 @@
 +        }
 +    .end annotation
 +
-+    .line 166
++    .line 265
 +    const/16 v0, 0x40
 +
 +    invoke-static {v0}, Ljava/lang/Integer;->valueOf(I)Ljava/lang/Integer;
@@ -2428,7 +3441,7 @@
 +
 +    new-array v3, v2, [Ljava/lang/Object;
 +
-+    .line 167
++    .line 266
 +    invoke-virtual {v1, p1, v3}, Ljava/lang/reflect/Method;->invoke(Ljava/lang/Object;[Ljava/lang/Object;)Ljava/lang/Object;
 +
 +    move-result-object v1
@@ -2461,7 +3474,7 @@
 +
 +    new-array v3, v2, [Ljava/lang/Object;
 +
-+    .line 168
++    .line 267
 +    invoke-virtual {v1, p1, v3}, Ljava/lang/reflect/Method;->invoke(Ljava/lang/Object;[Ljava/lang/Object;)Ljava/lang/Object;
 +
 +    move-result-object p1
@@ -2479,13 +3492,13 @@
 +    :cond_47
 +    nop
 +
-+    .line 166
++    .line 265
 +    :goto_48
 +    const-string p1, "\ubcf4\uc870 \ucc44\ub110 \uc124\uc815 \uc77d\uae30 \uc2e4\ud328"
 +
 +    invoke-static {v2, p1}, Lcom/easd/app/audio/TmEffectBus;->require(ZLjava/lang/String;)V
 +
-+    .line 169
++    .line 268
 +    return-void
 +.end method
 +
@@ -2499,7 +3512,7 @@
 +        }
 +    .end annotation
 +
-+    .line 172
++    .line 271
 +    iget-boolean v0, p0, Lcom/easd/app/audio/TmEffectBus;->restricted:Z
 +
 +    const/4 v1, 0x1
@@ -2510,7 +3523,7 @@
 +
 +    invoke-static {v0, v2}, Lcom/easd/app/audio/TmEffectBus;->require(ZLjava/lang/String;)V
 +
-+    .line 173
++    .line 272
 +    iget-boolean v0, p0, Lcom/easd/app/audio/TmEffectBus;->confirmed:Z
 +
 +    if-eqz v0, :cond_11
@@ -2519,7 +3532,7 @@
 +
 +    return-void
 +
-+    .line 174
++    .line 273
 +    :cond_11
 +    iget-boolean v0, p0, Lcom/easd/app/audio/TmEffectBus;->attempted:Z
 +
@@ -2527,11 +3540,11 @@
 +
 +    invoke-virtual {p0}, Lcom/easd/app/audio/TmEffectBus;->release()V
 +
-+    .line 175
++    .line 274
 +    :cond_18
 +    invoke-direct {p0}, Lcom/easd/app/audio/TmEffectBus;->available()V
 +
-+    .line 176
++    .line 275
 +    iget-object v0, p0, Lcom/easd/app/audio/TmEffectBus;->params:Ljava/lang/reflect/Method;
 +
 +    iget-object v2, p0, Lcom/easd/app/audio/TmEffectBus;->manager:Ljava/lang/Object;
@@ -2552,7 +3565,7 @@
 +
 +    move-result-object v0
 +
-+    .line 177
++    .line 276
 +    if-eqz v0, :cond_68
 +
 +    iget-object v2, p0, Lcom/easd/app/audio/TmEffectBus;->name:Ljava/lang/reflect/Method;
@@ -2571,7 +3584,7 @@
 +
 +    if-eqz v2, :cond_68
 +
-+    .line 178
++    .line 277
 +    invoke-static {v1}, Ljava/lang/Integer;->valueOf(I)Ljava/lang/Integer;
 +
 +    move-result-object v2
@@ -2590,7 +3603,7 @@
 +
 +    if-eqz v2, :cond_68
 +
-+    .line 179
++    .line 278
 +    const/16 v2, 0x15
 +
 +    invoke-static {v2}, Ljava/lang/Integer;->valueOf(I)Ljava/lang/Integer;
@@ -2618,20 +3631,20 @@
 +    :cond_68
 +    const/4 v0, 0x0
 +
-+    .line 177
++    .line 276
 +    :goto_69
 +    const-string v2, "\uc2fc\ud0c0\ud398 TM \uc74c\uc545 \ucc44\ub110 \ud655\uc778 \uc2e4\ud328"
 +
 +    invoke-static {v0, v2}, Lcom/easd/app/audio/TmEffectBus;->require(ZLjava/lang/String;)V
 +
-+    .line 180
++    .line 279
 +    iget v0, p0, Lcom/easd/app/audio/TmEffectBus;->slot:I
 +
 +    const/4 v2, 0x2
 +
 +    if-gez v0, :cond_cd
 +
-+    .line 181
++    .line 280
 +    iget-boolean v0, p0, Lcom/easd/app/audio/TmEffectBus;->uncertainAllocation:Z
 +
 +    xor-int/2addr v0, v1
@@ -2640,10 +3653,10 @@
 +
 +    invoke-static {v0, v3}, Lcom/easd/app/audio/TmEffectBus;->require(ZLjava/lang/String;)V
 +
-+    .line 182
++    .line 281
 +    iput-boolean v1, p0, Lcom/easd/app/audio/TmEffectBus;->uncertainAllocation:Z
 +
-+    .line 183
++    .line 282
 +    iget-object v0, p0, Lcom/easd/app/audio/TmEffectBus;->create:Ljava/lang/reflect/Method;
 +
 +    iget-object v3, p0, Lcom/easd/app/audio/TmEffectBus;->manager:Ljava/lang/Object;
@@ -2682,10 +3695,10 @@
 +
 +    move-result v0
 +
-+    .line 184
++    .line 283
 +    if-ltz v0, :cond_c3
 +
-+    .line 189
++    .line 288
 +    const/16 v3, 0x46
 +
 +    if-le v0, v3, :cond_a9
@@ -2718,16 +3731,16 @@
 +
 +    invoke-static {v3, v4}, Lcom/easd/app/audio/TmEffectBus;->require(ZLjava/lang/String;)V
 +
-+    .line 190
++    .line 289
 +    iput v0, p0, Lcom/easd/app/audio/TmEffectBus;->slot:I
 +
 +    goto :goto_cd
 +
-+    .line 185
++    .line 284
 +    :cond_c3
 +    iput-boolean v5, p0, Lcom/easd/app/audio/TmEffectBus;->uncertainAllocation:Z
 +
-+    .line 186
++    .line 285
 +    new-instance v0, Ljava/lang/IllegalStateException;
 +
 +    const-string v1, "\ubcf4\uc870 \ucc44\ub110 \ud560\ub2f9 \uac70\ubd80"
@@ -2736,14 +3749,14 @@
 +
 +    throw v0
 +
-+    .line 192
++    .line 291
 +    :cond_cd
 +    :goto_cd
 +    invoke-direct {p0}, Lcom/easd/app/audio/TmEffectBus;->owned()Ljava/lang/Object;
 +
 +    move-result-object v0
 +
-+    .line 193
++    .line 292
 +    sget-object v3, Ljava/lang/Boolean;->FALSE:Ljava/lang/Boolean;
 +
 +    iget-object v4, p0, Lcom/easd/app/audio/TmEffectBus;->stack:Ljava/lang/reflect/Method;
@@ -2770,7 +3783,7 @@
 +
 +    if-eqz v3, :cond_18a
 +
-+    .line 197
++    .line 296
 +    iget-object v3, p0, Lcom/easd/app/audio/TmEffectBus;->setGroup:Ljava/lang/reflect/Method;
 +
 +    const/16 v4, 0x40
@@ -2785,7 +3798,7 @@
 +
 +    invoke-static {v3, v0, v6}, Lcom/easd/app/audio/TmEffectBus;->set(Ljava/lang/reflect/Method;Ljava/lang/Object;[Ljava/lang/Object;)V
 +
-+    .line 198
++    .line 297
 +    iget-object v3, p0, Lcom/easd/app/audio/TmEffectBus;->setMuteMain:Ljava/lang/reflect/Method;
 +
 +    invoke-static {v5}, Ljava/lang/Boolean;->valueOf(Z)Ljava/lang/Boolean;
@@ -2798,7 +3811,7 @@
 +
 +    invoke-static {v3, v0, v6}, Lcom/easd/app/audio/TmEffectBus;->set(Ljava/lang/reflect/Method;Ljava/lang/Object;[Ljava/lang/Object;)V
 +
-+    .line 199
++    .line 298
 +    iget-object v3, p0, Lcom/easd/app/audio/TmEffectBus;->setMuteTts:Ljava/lang/reflect/Method;
 +
 +    invoke-static {v5}, Ljava/lang/Boolean;->valueOf(Z)Ljava/lang/Boolean;
@@ -2811,7 +3824,7 @@
 +
 +    invoke-static {v3, v0, v6}, Lcom/easd/app/audio/TmEffectBus;->set(Ljava/lang/reflect/Method;Ljava/lang/Object;[Ljava/lang/Object;)V
 +
-+    .line 200
++    .line 299
 +    sget-object v3, Ljava/lang/Boolean;->FALSE:Ljava/lang/Boolean;
 +
 +    iget-object v4, p0, Lcom/easd/app/audio/TmEffectBus;->force:Ljava/lang/reflect/Method;
@@ -2840,7 +3853,7 @@
 +
 +    invoke-static {v3, v0, v6}, Lcom/easd/app/audio/TmEffectBus;->set(Ljava/lang/reflect/Method;Ljava/lang/Object;[Ljava/lang/Object;)V
 +
-+    .line 201
++    .line 300
 +    :cond_131
 +    iget-object v3, p0, Lcom/easd/app/audio/TmEffectBus;->update:Ljava/lang/reflect/Method;
 +
@@ -2860,20 +3873,20 @@
 +
 +    invoke-static {v3, v4, v2}, Lcom/easd/app/audio/TmEffectBus;->set(Ljava/lang/reflect/Method;Ljava/lang/Object;[Ljava/lang/Object;)V
 +
-+    .line 202
++    .line 301
 +    invoke-direct {p0}, Lcom/easd/app/audio/TmEffectBus;->owned()Ljava/lang/Object;
 +
 +    move-result-object v0
 +
 +    invoke-direct {p0, v0}, Lcom/easd/app/audio/TmEffectBus;->verifyParams(Ljava/lang/Object;)V
 +
-+    .line 203
++    .line 302
 +    invoke-direct {p0}, Lcom/easd/app/audio/TmEffectBus;->available()V
 +
-+    .line 204
++    .line 303
 +    iput-boolean v1, p0, Lcom/easd/app/audio/TmEffectBus;->attempted:Z
 +
-+    .line 207
++    .line 306
 +    :try_start_150
 +    iget-object v0, p0, Lcom/easd/app/audio/TmEffectBus;->begin:Ljava/lang/reflect/Method;
 +
@@ -2895,10 +3908,10 @@
 +    :try_end_162
 +    .catch Ljava/lang/Exception; {:try_start_150 .. :try_end_162} :catch_186
 +
-+    .line 211
++    .line 310
 +    nop
 +
-+    .line 212
++    .line 311
 +    sget-object v2, Ljava/lang/Boolean;->TRUE:Ljava/lang/Boolean;
 +
 +    invoke-virtual {v2, v0}, Ljava/lang/Boolean;->equals(Ljava/lang/Object;)Z
@@ -2907,7 +3920,7 @@
 +
 +    if-nez v2, :cond_180
 +
-+    .line 213
++    .line 312
 +    sget-object v2, Ljava/lang/Boolean;->FALSE:Ljava/lang/Boolean;
 +
 +    invoke-virtual {v2, v0}, Ljava/lang/Boolean;->equals(Ljava/lang/Object;)Z
@@ -2918,11 +3931,11 @@
 +
 +    iput-boolean v1, p0, Lcom/easd/app/audio/TmEffectBus;->restricted:Z
 +
-+    .line 214
++    .line 313
 +    :cond_175
 +    invoke-direct {p0}, Lcom/easd/app/audio/TmEffectBus;->selectedSource()I
 +
-+    .line 215
++    .line 314
 +    new-instance v0, Ljava/lang/IllegalStateException;
 +
 +    const-string v1, "\ubcf4\uc870 \ucc44\ub110 \uc2dc\uc791 \uac70\ubd80"
@@ -2931,31 +3944,31 @@
 +
 +    throw v0
 +
-+    .line 219
++    .line 318
 +    :cond_180
 +    invoke-virtual {p0}, Lcom/easd/app/audio/TmEffectBus;->checkLive()V
 +
-+    .line 220
++    .line 319
 +    iput-boolean v1, p0, Lcom/easd/app/audio/TmEffectBus;->confirmed:Z
 +
-+    .line 221
++    .line 320
 +    return-void
 +
-+    .line 208
++    .line 307
 +    :catch_186
 +    move-exception v0
 +
-+    .line 209
++    .line 308
 +    iput-boolean v1, p0, Lcom/easd/app/audio/TmEffectBus;->restricted:Z
 +
-+    .line 210
++    .line 309
 +    throw v0
 +
-+    .line 194
++    .line 293
 +    :cond_18a
 +    iput-boolean v1, p0, Lcom/easd/app/audio/TmEffectBus;->restricted:Z
 +
-+    .line 195
++    .line 294
 +    new-instance v0, Ljava/lang/IllegalStateException;
 +
 +    const-string v1, "\ub2e4\ub978 \uc138\uc158\uc5d0\uc11c \uc0ac\uc6a9 \uc911"
@@ -2973,10 +3986,10 @@
 +        }
 +    .end annotation
 +
-+    .line 240
++    .line 339
 +    invoke-direct {p0}, Lcom/easd/app/audio/TmEffectBus;->available()V
 +
-+    .line 241
++    .line 340
 +    sget-object v0, Ljava/lang/Boolean;->TRUE:Ljava/lang/Boolean;
 +
 +    iget-object v1, p0, Lcom/easd/app/audio/TmEffectBus;->stack:Ljava/lang/reflect/Method;
@@ -3009,14 +4022,14 @@
 +
 +    invoke-static {v0, v1}, Lcom/easd/app/audio/TmEffectBus;->require(ZLjava/lang/String;)V
 +
-+    .line 242
++    .line 341
 +    invoke-direct {p0}, Lcom/easd/app/audio/TmEffectBus;->owned()Ljava/lang/Object;
 +
 +    move-result-object v0
 +
 +    invoke-direct {p0, v0}, Lcom/easd/app/audio/TmEffectBus;->verifyParams(Ljava/lang/Object;)V
 +
-+    .line 243
++    .line 342
 +    return-void
 +.end method
 +
@@ -3028,23 +4041,23 @@
 +        }
 +    .end annotation
 +
-+    .line 246
++    .line 345
 +    const/4 v0, 0x0
 +
 +    iput-boolean v0, p0, Lcom/easd/app/audio/TmEffectBus;->confirmed:Z
 +
-+    .line 247
++    .line 346
 +    iget-boolean v1, p0, Lcom/easd/app/audio/TmEffectBus;->attempted:Z
 +
 +    if-nez v1, :cond_8
 +
 +    return-void
 +
-+    .line 248
++    .line 347
 +    :cond_8
 +    invoke-direct {p0}, Lcom/easd/app/audio/TmEffectBus;->owned()Ljava/lang/Object;
 +
-+    .line 249
++    .line 348
 +    sget-object v1, Ljava/lang/Boolean;->TRUE:Ljava/lang/Boolean;
 +
 +    iget-object v2, p0, Lcom/easd/app/audio/TmEffectBus;->stack:Ljava/lang/reflect/Method;
@@ -3073,7 +4086,7 @@
 +
 +    if-eqz v1, :cond_3c
 +
-+    .line 251
++    .line 350
 +    :try_start_26
 +    iget-object v1, p0, Lcom/easd/app/audio/TmEffectBus;->end:Ljava/lang/reflect/Method;
 +
@@ -3098,11 +4111,11 @@
 +    :catch_38
 +    move-exception v1
 +
-+    .line 252
++    .line 351
 +    :goto_39
 +    invoke-direct {p0}, Lcom/easd/app/audio/TmEffectBus;->owned()Ljava/lang/Object;
 +
-+    .line 254
++    .line 353
 +    :cond_3c
 +    sget-object v1, Ljava/lang/Boolean;->FALSE:Ljava/lang/Boolean;
 +
@@ -3132,26 +4145,30 @@
 +
 +    invoke-static {v1, v2}, Lcom/easd/app/audio/TmEffectBus;->require(ZLjava/lang/String;)V
 +
-+    .line 255
++    .line 354
 +    iput-boolean v0, p0, Lcom/easd/app/audio/TmEffectBus;->attempted:Z
 +
-+    .line 256
++    .line 355
 +    return-void
 +.end method
 --- /dev/null
 +++ b/com/easd/app/audio/TmPcmMeter.smali
-@@ -0,0 +1,607 @@
+@@ -0,0 +1,737 @@
 +.class public final Lcom/easd/app/audio/TmPcmMeter;
 +.super Ljava/lang/Object;
 +.source "TmPcmMeter.java"
 +
 +
 +# static fields
++.field private static final FADE_SAMPLES:I = 0x14ac
++
 +.field private static final SECOND:J = 0x3b9aca00L
 +
 +.field private static accepted:J
 +
 +.field private static volatile active:Landroid/media/AudioTrack;
++
++.field private static fadeSamplesWritten:I
 +
 +.field private static peak:I
 +
@@ -3168,7 +4185,7 @@
 +.method static constructor <clinit>()V
 +    .registers 1
 +
-+    .line 9
++    .line 10
 +    const-string v0, ""
 +
 +    sput-object v0, Lcom/easd/app/audio/TmPcmMeter;->snapshot:Ljava/lang/String;
@@ -3179,7 +4196,7 @@
 +.method private constructor <init>()V
 +    .registers 1
 +
-+    .line 13
++    .line 14
 +    invoke-direct {p0}, Ljava/lang/Object;-><init>()V
 +
 +    return-void
@@ -3192,31 +4209,31 @@
 +
 +    monitor-enter v0
 +
-+    .line 30
++    .line 32
 +    :try_start_3
 +    sget-object v1, Lcom/easd/app/audio/TmPcmMeter;->active:Landroid/media/AudioTrack;
 +
 +    if-ne v1, p0, :cond_e
 +
-+    .line 31
++    .line 33
 +    const/4 p0, 0x0
 +
 +    sput-object p0, Lcom/easd/app/audio/TmPcmMeter;->active:Landroid/media/AudioTrack;
 +
-+    .line 32
++    .line 34
 +    const-string p0, ""
 +
 +    sput-object p0, Lcom/easd/app/audio/TmPcmMeter;->snapshot:Ljava/lang/String;
 +    :try_end_e
 +    .catchall {:try_start_3 .. :try_end_e} :catchall_10
 +
-+    .line 34
++    .line 36
 +    :cond_e
 +    monitor-exit v0
 +
 +    return-void
 +
-+    .line 29
++    .line 31
 +    :catchall_10
 +    move-exception p0
 +
@@ -3228,6 +4245,97 @@
 +    throw p0
 +.end method
 +
++.method private static declared-synchronized fade(Landroid/media/AudioTrack;[SI)V
++    .registers 6
++
++    const-class v0, Lcom/easd/app/audio/TmPcmMeter;
++
++    monitor-enter v0
++
++    .line 43
++    :try_start_3
++    sget-object v1, Lcom/easd/app/audio/TmPcmMeter;->active:Landroid/media/AudioTrack;
++    :try_end_5
++    .catchall {:try_start_3 .. :try_end_5} :catchall_2c
++
++    if-eq v1, p0, :cond_9
++
++    monitor-exit v0
++
++    return-void
++
++    .line 44
++    :cond_9
++    :try_start_9
++    array-length p0, p1
++
++    invoke-static {p0, p2}, Ljava/lang/Math;->min(II)I
++
++    move-result p0
++
++    sget p2, Lcom/easd/app/audio/TmPcmMeter;->fadeSamplesWritten:I
++
++    rsub-int p2, p2, 0x14ac
++
++    invoke-static {p0, p2}, Ljava/lang/Math;->min(II)I
++
++    move-result p0
++
++    .line 45
++    const/4 p2, 0x0
++
++    :goto_17
++    if-ge p2, p0, :cond_2a
++
++    .line 46
++    sget v1, Lcom/easd/app/audio/TmPcmMeter;->fadeSamplesWritten:I
++
++    add-int/2addr v1, p2
++
++    div-int/lit8 v1, v1, 0x2
++
++    .line 47
++    aget-short v2, p1, p2
++
++    mul-int v2, v2, v1
++
++    div-int/lit16 v2, v2, 0xa56
++
++    int-to-short v1, v2
++
++    aput-short v1, p1, p2
++    :try_end_27
++    .catchall {:try_start_9 .. :try_end_27} :catchall_2c
++
++    .line 45
++    add-int/lit8 p2, p2, 0x1
++
++    goto :goto_17
++
++    .line 49
++    :cond_2a
++    monitor-exit v0
++
++    return-void
++
++    .line 42
++    :catchall_2c
++    move-exception p0
++
++    :try_start_2d
++    monitor-exit v0
++    :try_end_2e
++    .catchall {:try_start_2d .. :try_end_2e} :catchall_2c
++
++    goto :goto_30
++
++    :goto_2f
++    throw p0
++
++    :goto_30
++    goto :goto_2f
++.end method
++
 +.method public static declared-synchronized failed(Landroid/media/AudioTrack;Ljava/lang/RuntimeException;)V
 +    .registers 4
 +
@@ -3235,7 +4343,7 @@
 +
 +    monitor-enter v0
 +
-+    .line 66
++    .line 82
 +    :try_start_3
 +    sget-object v1, Lcom/easd/app/audio/TmPcmMeter;->active:Landroid/media/AudioTrack;
 +
@@ -3271,13 +4379,13 @@
 +    :try_end_24
 +    .catchall {:try_start_3 .. :try_end_24} :catchall_26
 +
-+    .line 67
++    .line 83
 +    :cond_24
 +    monitor-exit v0
 +
 +    return-void
 +
-+    .line 65
++    .line 81
 +    :catchall_26
 +    move-exception p0
 +
@@ -3292,14 +4400,14 @@
 +.method public static opened(Landroid/media/AudioTrack;)V
 +    .registers 3
 +
-+    .line 16
++    .line 17
 +    invoke-static {}, Ljava/lang/System;->nanoTime()J
 +
 +    move-result-wide v0
 +
 +    invoke-static {p0, v0, v1}, Lcom/easd/app/audio/TmPcmMeter;->openedAt(Landroid/media/AudioTrack;J)V
 +
-+    .line 17
++    .line 18
 +    return-void
 +.end method
 +
@@ -3310,61 +4418,79 @@
 +
 +    monitor-enter v0
 +
-+    .line 20
++    .line 21
 +    :try_start_3
 +    sput-wide p1, Lcom/easd/app/audio/TmPcmMeter;->windowStart:J
 +
-+    .line 21
++    .line 22
 +    const-wide/16 p1, 0x0
 +
 +    sput-wide p1, Lcom/easd/app/audio/TmPcmMeter;->requested:J
 +
-+    .line 22
++    .line 23
 +    sput-wide p1, Lcom/easd/app/audio/TmPcmMeter;->accepted:J
 +
-+    .line 23
++    .line 24
 +    const/4 p1, 0x0
 +
 +    sput p1, Lcom/easd/app/audio/TmPcmMeter;->peak:I
 +
-+    .line 24
++    .line 25
++    sput p1, Lcom/easd/app/audio/TmPcmMeter;->fadeSamplesWritten:I
++
++    .line 26
 +    invoke-static {p0}, Lcom/easd/app/audio/TmPcmMeter;->readHead(Landroid/media/AudioTrack;)J
 +
 +    move-result-wide p1
 +
 +    sput-wide p1, Lcom/easd/app/audio/TmPcmMeter;->previousHead:J
 +
-+    .line 25
++    .line 27
 +    const-string p1, "PCM \ub300\uae30"
 +
 +    sput-object p1, Lcom/easd/app/audio/TmPcmMeter;->snapshot:Ljava/lang/String;
 +
-+    .line 26
++    .line 28
 +    sput-object p0, Lcom/easd/app/audio/TmPcmMeter;->active:Landroid/media/AudioTrack;
-+    :try_end_1a
-+    .catchall {:try_start_3 .. :try_end_1a} :catchall_1c
++    :try_end_1c
++    .catchall {:try_start_3 .. :try_end_1c} :catchall_1e
 +
-+    .line 27
++    .line 29
 +    monitor-exit v0
 +
 +    return-void
 +
-+    .line 19
-+    :catchall_1c
++    .line 20
++    :catchall_1e
 +    move-exception p0
 +
-+    :try_start_1d
++    :try_start_1f
 +    monitor-exit v0
-+    :try_end_1e
-+    .catchall {:try_start_1d .. :try_end_1e} :catchall_1c
++    :try_end_20
++    .catchall {:try_start_1f .. :try_end_20} :catchall_1e
 +
 +    throw p0
++.end method
++
++.method public static prepare(Landroid/media/AudioTrack;[SI)V
++    .registers 4
++
++    .line 39
++    sget-object v0, Lcom/easd/app/audio/TmPcmMeter;->active:Landroid/media/AudioTrack;
++
++    if-ne v0, p0, :cond_7
++
++    invoke-static {p0, p1, p2}, Lcom/easd/app/audio/TmPcmMeter;->fade(Landroid/media/AudioTrack;[SI)V
++
++    .line 40
++    :cond_7
++    return-void
 +.end method
 +
 +.method private static readHead(Landroid/media/AudioTrack;)J
 +    .registers 5
 +
-+    .line 70
++    .line 86
 +    :try_start_0
 +    invoke-virtual {p0}, Landroid/media/AudioTrack;->getPlaybackHeadPosition()I
 +
@@ -3380,7 +4506,7 @@
 +
 +    return-wide v0
 +
-+    .line 71
++    .line 87
 +    :catch_c
 +    move-exception p0
 +
@@ -3392,10 +4518,10 @@
 +.method public static withStats(Ljava/lang/String;)Ljava/lang/String;
 +    .registers 3
 +
-+    .line 75
++    .line 91
 +    sget-object v0, Lcom/easd/app/audio/TmPcmMeter;->snapshot:Ljava/lang/String;
 +
-+    .line 76
++    .line 92
 +    invoke-virtual {v0}, Ljava/lang/String;->length()I
 +
 +    move-result v1
@@ -3438,11 +4564,11 @@
 +
 +    monitor-enter v0
 +
-+    .line 41
++    .line 56
 +    :try_start_3
 +    sget-object v1, Lcom/easd/app/audio/TmPcmMeter;->active:Landroid/media/AudioTrack;
 +    :try_end_5
-+    .catchall {:try_start_3 .. :try_end_5} :catchall_e0
++    .catchall {:try_start_3 .. :try_end_5} :catchall_ef
 +
 +    if-eq v1, p0, :cond_9
 +
@@ -3450,7 +4576,7 @@
 +
 +    return-void
 +
-+    .line 42
++    .line 57
 +    :cond_9
 +    :try_start_9
 +    sget-wide v1, Lcom/easd/app/audio/TmPcmMeter;->requested:J
@@ -3461,12 +4587,12 @@
 +
 +    sput-wide v1, Lcom/easd/app/audio/TmPcmMeter;->requested:J
 +
-+    .line 43
++    .line 58
 +    const/4 v1, 0x0
 +
-+    if-lez p3, :cond_35
++    if-lez p3, :cond_44
 +
-+    .line 44
++    .line 59
 +    sget-wide v2, Lcom/easd/app/audio/TmPcmMeter;->accepted:J
 +
 +    int-to-long v4, p3
@@ -3475,7 +4601,24 @@
 +
 +    sput-wide v2, Lcom/easd/app/audio/TmPcmMeter;->accepted:J
 +
-+    .line 46
++    .line 60
++    sget v2, Lcom/easd/app/audio/TmPcmMeter;->fadeSamplesWritten:I
++
++    invoke-static {p2, p3}, Ljava/lang/Math;->min(II)I
++
++    move-result v3
++
++    add-int/2addr v2, v3
++
++    const/16 v3, 0x14ac
++
++    invoke-static {v3, v2}, Ljava/lang/Math;->min(II)I
++
++    move-result v2
++
++    sput v2, Lcom/easd/app/audio/TmPcmMeter;->fadeSamplesWritten:I
++
++    .line 62
 +    array-length v2, p1
 +
 +    invoke-static {v2, p2}, Ljava/lang/Math;->min(II)I
@@ -3486,11 +4629,11 @@
 +
 +    move-result p2
 +
-+    .line 47
++    .line 63
 +    const/4 v2, 0x0
 +
-+    :goto_22
-+    if-ge v2, p2, :cond_35
++    :goto_31
++    if-ge v2, p2, :cond_44
 +
 +    sget v3, Lcom/easd/app/audio/TmPcmMeter;->peak:I
 +
@@ -3508,13 +4651,13 @@
 +
 +    add-int/lit8 v2, v2, 0x1
 +
-+    goto :goto_22
++    goto :goto_31
 +
-+    .line 49
-+    :cond_35
++    .line 65
++    :cond_44
 +    sget-wide p1, Lcom/easd/app/audio/TmPcmMeter;->windowStart:J
-+    :try_end_37
-+    .catchall {:try_start_9 .. :try_end_37} :catchall_e0
++    :try_end_46
++    .catchall {:try_start_9 .. :try_end_46} :catchall_ef
 +
 +    sub-long p1, p4, p1
 +
@@ -3522,38 +4665,38 @@
 +
 +    cmp-long v4, p1, v2
 +
-+    if-gez v4, :cond_44
++    if-gez v4, :cond_53
 +
-+    if-ltz p3, :cond_44
++    if-ltz p3, :cond_53
 +
 +    monitor-exit v0
 +
 +    return-void
 +
-+    .line 50
-+    :cond_44
-+    :try_start_44
++    .line 66
++    :cond_53
++    :try_start_53
 +    invoke-static {p0}, Lcom/easd/app/audio/TmPcmMeter;->readHead(Landroid/media/AudioTrack;)J
 +
 +    move-result-wide p0
 +
-+    .line 51
++    .line 67
 +    const-string p2, "?"
 +
-+    .line 52
++    .line 68
 +    const-wide/16 v2, 0x0
 +
 +    cmp-long v4, p0, v2
 +
-+    if-ltz v4, :cond_7f
++    if-ltz v4, :cond_8e
 +
 +    sget-wide v4, Lcom/easd/app/audio/TmPcmMeter;->previousHead:J
 +
 +    cmp-long v6, v4, v2
 +
-+    if-ltz v6, :cond_7f
++    if-ltz v6, :cond_8e
 +
-+    .line 53
++    .line 69
 +    sget-wide v4, Lcom/easd/app/audio/TmPcmMeter;->previousHead:J
 +
 +    sub-long v4, p0, v4
@@ -3562,12 +4705,12 @@
 +
 +    and-long/2addr v4, v6
 +
-+    .line 54
++    .line 70
 +    const-wide v6, 0x80000000L
 +
 +    cmp-long p2, v4, v6
 +
-+    if-gez p2, :cond_7d
++    if-gez p2, :cond_8c
 +
 +    new-instance p2, Ljava/lang/StringBuilder;
 +
@@ -3587,14 +4730,14 @@
 +
 +    move-result-object p2
 +
-+    goto :goto_7f
++    goto :goto_8e
 +
-+    :cond_7d
++    :cond_8c
 +    const-string p2, "reset"
 +
-+    .line 56
-+    :cond_7f
-+    :goto_7f
++    .line 72
++    :cond_8e
++    :goto_8e
 +    new-instance v4, Ljava/lang/StringBuilder;
 +
 +    invoke-direct {v4}, Ljava/lang/StringBuilder;-><init>()V
@@ -3645,8 +4788,8 @@
 +
 +    move-result-object p2
 +
-+    .line 57
-+    if-gez p3, :cond_c8
++    .line 73
++    if-gez p3, :cond_d7
 +
 +    new-instance v4, Ljava/lang/StringBuilder;
 +
@@ -3666,12 +4809,12 @@
 +
 +    move-result-object p3
 +
-+    goto :goto_ca
++    goto :goto_d9
 +
-+    :cond_c8
++    :cond_d7
 +    const-string p3, ""
 +
-+    :goto_ca
++    :goto_d9
 +    invoke-virtual {p2, p3}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
 +
 +    move-result-object p2
@@ -3682,50 +4825,50 @@
 +
 +    sput-object p2, Lcom/easd/app/audio/TmPcmMeter;->snapshot:Ljava/lang/String;
 +
-+    .line 58
++    .line 74
 +    sput-wide p0, Lcom/easd/app/audio/TmPcmMeter;->previousHead:J
 +
-+    .line 59
++    .line 75
 +    sput-wide p4, Lcom/easd/app/audio/TmPcmMeter;->windowStart:J
 +
-+    .line 60
++    .line 76
 +    sput-wide v2, Lcom/easd/app/audio/TmPcmMeter;->requested:J
 +
-+    .line 61
++    .line 77
 +    sput-wide v2, Lcom/easd/app/audio/TmPcmMeter;->accepted:J
 +
-+    .line 62
++    .line 78
 +    sput v1, Lcom/easd/app/audio/TmPcmMeter;->peak:I
-+    :try_end_de
-+    .catchall {:try_start_44 .. :try_end_de} :catchall_e0
++    :try_end_ed
++    .catchall {:try_start_53 .. :try_end_ed} :catchall_ef
 +
-+    .line 63
++    .line 79
 +    monitor-exit v0
 +
 +    return-void
 +
-+    .line 40
-+    :catchall_e0
++    .line 55
++    :catchall_ef
 +    move-exception p0
 +
-+    :try_start_e1
++    :try_start_f0
 +    monitor-exit v0
-+    :try_end_e2
-+    .catchall {:try_start_e1 .. :try_end_e2} :catchall_e0
++    :try_end_f1
++    .catchall {:try_start_f0 .. :try_end_f1} :catchall_ef
 +
-+    goto :goto_e4
++    goto :goto_f3
 +
-+    :goto_e3
++    :goto_f2
 +    throw p0
 +
-+    :goto_e4
-+    goto :goto_e3
++    :goto_f3
++    goto :goto_f2
 +.end method
 +
 +.method public static written(Landroid/media/AudioTrack;[SII)V
 +    .registers 11
 +
-+    .line 37
++    .line 52
 +    sget-object v0, Lcom/easd/app/audio/TmPcmMeter;->active:Landroid/media/AudioTrack;
 +
 +    if-ne v0, p0, :cond_f
@@ -3744,7 +4887,7 @@
 +
 +    invoke-static/range {v1 .. v6}, Lcom/easd/app/audio/TmPcmMeter;->writeAt(Landroid/media/AudioTrack;[SIIJ)V
 +
-+    .line 38
++    .line 53
 +    :cond_f
 +    return-void
 +.end method
@@ -3898,6 +5041,45 @@
 +    invoke-static {v0, v1}, Lcom/easd/app/ui/MainActivity;->access$4300(Lcom/easd/app/ui/MainActivity;I)V
 +    return-void
 +.end method
+--- /dev/null
++++ b/com/easd/app/ui/BtMixRetry.smali
+@@ -0,0 +1,36 @@
++.class final Lcom/easd/app/ui/BtMixRetry;
++.super Ljava/lang/Object;
++.implements Landroid/view/View$OnClickListener;
++
++.field private final context:Landroid/content/Context;
++
++.method constructor <init>(Landroid/content/Context;)V
++    .registers 2
++    invoke-direct {p0}, Ljava/lang/Object;-><init>()V
++    iput-object p1, p0, Lcom/easd/app/ui/BtMixRetry;->context:Landroid/content/Context;
++    return-void
++.end method
++
++.method public onClick(Landroid/view/View;)V
++    .registers 5
++    invoke-static {}, Lcom/easd/app/audio/AudioRoute;->isBtMix()Z
++    move-result v0
++    if-nez v0, :retry
++    const-string v0, "소리 설정에서 블루투스 음악 + 배기음 (시험)을 선택해 주세요"
++    const-string v1, "Select Bluetooth music + engine sound (trial) in Sound settings"
++    invoke-static {v0, v1}, Lcom/easd/app/L;->t(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
++    move-result-object v0
++    goto :retry_result
++
++    :retry
++    invoke-static {}, Lcom/easd/app/audio/TmEffectBus;->requestRetry()Ljava/lang/String;
++    move-result-object v0
++
++    :retry_result
++    iget-object v1, p0, Lcom/easd/app/ui/BtMixRetry;->context:Landroid/content/Context;
++    const/4 v2, 0x1
++    invoke-static {v1, v0, v2}, Landroid/widget/Toast;->makeText(Landroid/content/Context;Ljava/lang/CharSequence;I)Landroid/widget/Toast;
++    move-result-object v0
++    invoke-virtual {v0}, Landroid/widget/Toast;->show()V
++    return-void
++.end method
 --- a/com/easd/app/ui/MainActivity.smali
 +++ b/com/easd/app/ui/MainActivity.smali
 @@ -3266,9 +3266,16 @@
@@ -3988,118 +5170,44 @@
      .line 450
      const/high16 v0, 0x42580000    # 54.0f
  
-@@ -12603,53 +12638,65 @@
+@@ -12603,7 +12638,7 @@
  
      move-result-object v2
  
+-    const/4 v0, 0x4
 +    const/4 v0, 0x5
-+
-+    new-array v3, v0, [Ljava/lang/String;
-+
-+    const/4 v0, 0x0
-+
-+    const-string v1, "\ucef4\ud3ec\ud2b8"
-+
-+    const-string v4, "Comfort"
-+
-+    invoke-static {v1, v4}, Lcom/easd/app/L;->t(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
-+
-+    move-result-object v1
-+
-+    aput-object v1, v3, v0
-+
-+    const/4 v0, 0x1
-+
-+    const-string v1, "\ub178\uba40"
-+
-+    const-string v4, "Normal"
-+
-+    invoke-static {v1, v4}, Lcom/easd/app/L;->t(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
-+
-+    move-result-object v1
-+
-+    aput-object v1, v3, v0
-+
-+    const/4 v0, 0x2
-+
-+    const-string v1, "\uc2a4\ud3ec\uce20"
-+
-+    const-string v4, "Sport"
-+
-+    invoke-static {v1, v4}, Lcom/easd/app/L;->t(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
-+
-+    move-result-object v1
-+
-+    aput-object v1, v3, v0
-+
-+    const/4 v0, 0x3
-+
-+    const-string v1, "\ub4dc\ub77c\uc774\ube0c \uc5f0\ub3d9"
-+
-+    const-string v4, "Follow drive mode"
-+
-+    .line 668
-+    invoke-static {v1, v4}, Lcom/easd/app/L;->t(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
-+
-+    move-result-object v1
-+
-+    aput-object v1, v3, v0
-+
-     const/4 v0, 0x4
  
--    new-array v3, v0, [Ljava/lang/String;
--
--    const/4 v0, 0x0
--
--    const-string v1, "\ucef4\ud3ec\ud2b8"
--
--    const-string v4, "Comfort"
--
--    invoke-static {v1, v4}, Lcom/easd/app/L;->t(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
--
--    move-result-object v1
--
--    aput-object v1, v3, v0
--
--    const/4 v0, 0x1
--
--    const-string v1, "\ub178\uba40"
--
--    const-string v4, "Normal"
--
--    invoke-static {v1, v4}, Lcom/easd/app/L;->t(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
--
--    move-result-object v1
--
--    aput-object v1, v3, v0
--
--    const/4 v0, 0x2
--
--    const-string v1, "\uc2a4\ud3ec\uce20"
--
--    const-string v4, "Sport"
--
--    invoke-static {v1, v4}, Lcom/easd/app/L;->t(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
--
--    move-result-object v1
--
--    aput-object v1, v3, v0
--
--    const/4 v0, 0x3
--
--    const-string v1, "\ub4dc\ub77c\uc774\ube0c \uc5f0\ub3d9"
--
--    const-string v4, "Follow drive mode"
--
--    .line 668
+     new-array v3, v0, [Ljava/lang/String;
+ 
+@@ -12656,6 +12691,18 @@
+ 
+     aput-object v1, v3, v0
+ 
++    const/4 v0, 0x4
++
 +    const-string v1, "1.1 변속"
 +
 +    const-string v4, "Legacy 1.1"
 +
-     invoke-static {v1, v4}, Lcom/easd/app/L;->t(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
++    invoke-static {v1, v4}, Lcom/easd/app/L;->t(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
++
++    move-result-object v1
++
++    aput-object v1, v3, v0
++
+     sget v4, Lcom/easd/app/Settings;->shiftStyle:I
  
-     move-result-object v1
-@@ -14831,3 +14878,29 @@
+     new-instance v5, Lcom/easd/app/ui/MainActivity$36;
+@@ -14087,6 +14134,8 @@
+     move-result-object v0
+ 
+     invoke-virtual {v6, v7, v0}, Landroid/widget/LinearLayout;->addView(Landroid/view/View;Landroid/view/ViewGroup$LayoutParams;)V
++
++    invoke-direct {p0}, Lcom/easd/app/ui/MainActivity;->addBtMixRetry()V
+ 
+     .line 899
+     const-string v0, "ui_exp"
+@@ -14831,3 +14880,58 @@
      .line 1536
      return-void
  .end method
@@ -4124,6 +5232,35 @@
 +    move-result-object v1
 +    new-instance v2, Lcom/easd/app/ui/BtMixChoice;
 +    invoke-direct {v2, p0}, Lcom/easd/app/ui/BtMixChoice;-><init>(Lcom/easd/app/ui/MainActivity;)V
++    invoke-virtual {v1, v2}, Lcom/easd/app/ui/KeyButton;->setOnClickListener(Landroid/view/View$OnClickListener;)V
++    const/4 v2, -0x1
++    invoke-virtual {v0, v1, v2, v2}, Landroid/widget/LinearLayout;->addView(Landroid/view/View;II)V
++    return-void
++.end method
++
++.method private addBtMixRetry()V
++    .registers 7
++
++    iget-object v0, p0, Lcom/easd/app/ui/MainActivity;->expBox:Landroid/widget/LinearLayout;
++    const/high16 v1, 0x42580000    # 54.0f
++    invoke-direct {p0, v1}, Lcom/easd/app/ui/MainActivity;->dp(F)I
++    move-result v1
++    const/high16 v2, 0x41000000    # 8.0f
++    invoke-direct {p0, v2}, Lcom/easd/app/ui/MainActivity;->dp(F)I
++    move-result v2
++    invoke-direct {p0, v0, v1, v2}, Lcom/easd/app/ui/MainActivity;->row(Landroid/widget/LinearLayout;II)Landroid/widget/LinearLayout;
++    move-result-object v0
++
++    const-string v1, "BT MIX 재시도"
++    const-string v2, "Retry BT MIX"
++    invoke-static {v1, v2}, Lcom/easd/app/L;->t(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
++    move-result-object v1
++    const/high16 v2, 0x41800000    # 16.0f
++    const/4 v3, 0x0
++    invoke-direct {p0, v1, v2, v3}, Lcom/easd/app/ui/MainActivity;->key(Ljava/lang/String;FZ)Lcom/easd/app/ui/KeyButton;
++    move-result-object v1
++    new-instance v2, Lcom/easd/app/ui/BtMixRetry;
++    invoke-direct {v2, p0}, Lcom/easd/app/ui/BtMixRetry;-><init>(Landroid/content/Context;)V
 +    invoke-virtual {v1, v2}, Lcom/easd/app/ui/KeyButton;->setOnClickListener(Landroid/view/View$OnClickListener;)V
 +    const/4 v2, -0x1
 +    invoke-virtual {v0, v1, v2, v2}, Landroid/widget/LinearLayout;->addView(Landroid/view/View;II)V
@@ -4320,7 +5457,7 @@
      sput-object v1, Lcom/easd/app/vehicle/SignalScan;->summary:Ljava/lang/String;
      :try_end_1a5
      .catchall {:try_start_82 .. :try_end_1a5} :catchall_7f
-@@ -2729,6 +2755,14 @@
+@@ -2729,6 +2755,18 @@
      invoke-virtual {v1, v0}, Ljava/io/Writer;->write(Ljava/lang/String;)V
  
      .line 313
@@ -4330,6 +5467,10 @@
 +
 +    const-string v0, "\n"
 +
++    invoke-virtual {v1, v0}, Ljava/io/Writer;->write(Ljava/lang/String;)V
++
++    invoke-static {}, Lcom/easd/app/audio/TmEffectBus;->report()Ljava/lang/String;
++    move-result-object v0
 +    invoke-virtual {v1, v0}, Ljava/io/Writer;->write(Ljava/lang/String;)V
 +
      const-string v0, "# candidates (no-arg getters matching keywords) and their values now\n"

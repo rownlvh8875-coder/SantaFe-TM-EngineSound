@@ -130,3 +130,16 @@ contains("audio/AudioWatch","clearForBtChange","->CHECK:","->removeCallbacks(")
 manual=contains("audio/RouteCycle","runNow","->isBtMix(","->setEnabled(","->schedule(")
 assert manual.index("->isBtMix") < manual.index("->setEnabled") < manual.index("return-void") < manual.index("->schedule")
 print(f"{counter} route preference cases and trial UI/callback boundaries passed (static analysis).")
+button = contains("ui/BtMixRetry", "onClick", "AudioRoute;->isBtMix()", "TmEffectBus;->requestRetry()", "Toast;->show()")
+assert re.search(r"if-nez [^\n]+, (:\w+).*?goto(?:/\w+)? (:\w+).*?\n\s*\1\n\s*invoke-static \{\}, [^\n]+->requestRetry", button, re.S)
+contains("ui/MainActivity", "onCreate", "->addBtMixRetry(")
+contains("ui/MainActivity", "addBtMixRetry", "->expBox:", "Lcom/easd/app/ui/BtMixRetry;", "->setOnClickListener(")
+write = contains("audio/CabinTrack", "write", "TmPcmMeter;->prepare(", "AudioTrack;->write(", "TmPcmMeter;->written(")
+assert write.index("->prepare(") < write.index("AudioTrack;->write(") < write.index("->written(")
+scan = (pkg / "vehicle/SignalScan.smali").read_text()
+report_method = next(body for body in re.findall(
+    r"^\.method [^\n]* writeUsb\([^\n]+\n(.*?)^\.end method", scan, re.M | re.S
+) if "rawEngSpeed:Ljava/lang/String;" in body)
+assert re.search(r"TmEffectBus;->report\(\)Ljava/lang/String;\s+move-result-object (\w+)\s+"
+                 r"invoke-virtual \{\w+, \1\}, Ljava/io/Writer;->write", report_method)
+print("BT MIX retry button, PCM ramp and USB diagnostic wiring verified.")

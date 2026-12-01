@@ -60,8 +60,10 @@ def main():
         work = Path(temp)
         with ZipFile(original) as apk:
             (work / 'classes.dex').write_bytes(apk.read('classes.dex'))
+        original_tree = work / 'original-smali'
         tree = work / 'smali'
-        subprocess.run(java + [BAK, 'disassemble', '--api', '19', '-o', str(tree), str(work / 'classes.dex')], check=True)
+        subprocess.run(java + [BAK, 'disassemble', '--api', '19', '-o', str(original_tree), str(work / 'classes.dex')], check=True)
+        shutil.copytree(original_tree, tree)
         subprocess.run(['patch', '--batch', '--fuzz=0', '-p1', '-i', str(root / 'engine-audio-shift.patch')], cwd=tree, check=True)
         subprocess.run([sys.executable, str(root / 'isolate_storage.py'), str(tree)], check=True)
         dex = work / 'lab.dex'
@@ -69,6 +71,12 @@ def main():
         expected = (root / 'classes.dex.sha256').read_text().strip()
         if hashlib.sha256(dex.read_bytes()).hexdigest() != expected:
             raise SystemExit('Unexpected assembled DEX hash.')
+        assembled_tree = work / 'assembled-smali'
+        subprocess.run(java + [BAK, 'disassemble', '--api', '19', '-o', str(assembled_tree), str(dex)], check=True)
+        tests = root / 'tests'
+        subprocess.run([sys.executable, str(tests / 'verify_ui.py'), assembled_tree], check=True)
+        for script in ('verify_shift.py', 'link_check.py'):
+            subprocess.run([sys.executable, str(tests / script), original_tree, assembled_tree], check=True)
         artifact = work / 'unsigned.apk'
         package(original, artifact, dex)
         with artifact.open('rb') as source, args.unsigned_output.open('xb') as target:

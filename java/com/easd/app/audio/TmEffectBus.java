@@ -2,12 +2,14 @@ package com.easd.app.audio;
 
 import android.content.Context;
 import android.media.AudioManager;
+import android.os.Build;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 
 /** Local experimental route for the Santa Fe TM. OEM channel IDs and Android stream IDs differ. */
 public final class TmEffectBus {
     static final int BASE = 15, CHANNEL = 4, GROUP = 64;
+    private static final String RESTART = " · BT MIX 재시도 또는 앱 재시작 필요";
     private static final int[] PRIORITY_SLOTS = {2, 3, 7, 10, 57, 69, 70};
     private static final String[] VOICES = {"NavigationVoice", "Tts", "Vui", "Ring", "BtVoice",
         "DiPOCall", "DiPORing", "Announce", "BtSiri", "DiPOSiri", "UvoBlueLink", "VoiceRec", "RearTalk"};
@@ -15,7 +17,7 @@ public final class TmEffectBus {
     private static final Object EVENT_LOCK = new Object();
     private static TmEffectBus bus;
     private static AudioManager androidAudio;
-    private static String detail = "";
+    private static String detail = "", unsupported = "";
     private static long retryAt, recheckAt;
     private final Object manager;
     private final String owner;
@@ -68,15 +70,21 @@ public final class TmEffectBus {
 
     public static synchronized String open(Context context) {
         long now = System.nanoTime();
-        if (bus != null && (bus.restricted || (bus.uncertainAllocation && bus.slot < 0))) return detail;
+        if (!unsupported.isEmpty()) return unsupported;
+        if (bus != null && bus.isQuarantined()) return status();
         if (retryAt != 0 && now - retryAt < 0) return detail;
         try {
             if (bus == null) {
                 Context app = context.getApplicationContext();
                 androidAudio = (AudioManager) app.getSystemService(Context.AUDIO_SERVICE);
-                Object oem = Class.forName("com.hkmc.media.MicomAudioManager")
-                    .getConstructor(Context.class).newInstance(app);
-                bus = new TmEffectBus(oem, app.getPackageName());
+                try {
+                    Object oem = Class.forName("com.hkmc.media.MicomAudioManager")
+                        .getConstructor(Context.class).newInstance(app);
+                    bus = new TmEffectBus(oem, app.getPackageName());
+                } catch (ClassNotFoundException | NoSuchMethodException | LinkageError missing) {
+                    unsupported = "BT MIX: 헤드유닛 오디오 API 미지원 (" + missing.getClass().getSimpleName() + ")";
+                    return unsupported;
+                }
             }
             normalAndroidAudio();
             bus.acquire();
@@ -88,12 +96,12 @@ public final class TmEffectBus {
             detail = "BT MIX: " + describe(failure);
             cleanupAfterFailure();
             retryAt = now + 1500000000L;
-            return detail;
+            return status();
         } catch (LinkageError unavailable) {
             detail = "BT MIX: " + unavailable.getClass().getSimpleName();
             cleanupAfterFailure();
             retryAt = now + 1500000000L;
-            return detail;
+            return status();
         }
     }
 
@@ -120,7 +128,98 @@ public final class TmEffectBus {
         }
     }
 
-    public static synchronized String status() { return detail; }
+    public static synchronized String status() {
+        if (!unsupported.isEmpty()) return unsupported;
+        if (bus == null || !bus.isQuarantined()) return detail;
+        String hint = bus.ownerLost || bus.slot < 0 ? " · 앱 재시작 필요" : RESTART;
+        return detail + hint;
+    }
+
+    /** Clear backoff or rearm one verified lease. The service remains responsible for starting it. */
+    public static synchronized String requestRetry() {
+        if (!unsupported.isEmpty()) return unsupported;
+        if (bus != null && bus.isQuarantined()) {
+            try {
+                normalAndroidAudio();
+                bus.rearm();
+            } catch (Exception | LinkageError failure) {
+                return "BT MIX 재시도 보류: " + describe(failure);
+            }
+        }
+        retryAt = 0;
+        recheckAt = 0;
+        return "BT MIX 재시도 준비 · 블루투스 음악과 사운드를 켜 주세요";
+    }
+
+    private boolean isQuarantined() {
+        return restricted || (uncertainAllocation && slot < 0);
+    }
+
+    private void rearm() throws Exception {
+        require(slot > 70 && !ownerLost, "채널 식별 또는 소유권 미확인 · 앱 재시작 필요");
+        available();
+        owned();
+        require(Boolean.FALSE.equals(stack.invoke(manager, slot)), "이전 채널이 여전히 활성 상태");
+        attempted = false;
+        confirmed = false;
+        restricted = false;
+    }
+
+    /** Read a diagnostic snapshot only when exporting the existing signal report. */
+    public static String report() {
+        StringBuilder out = new StringBuilder("# BT MIX target=V039.001.260902")
+            .append(" Android Build.DISPLAY=").append(Build.DISPLAY)
+            .append(" Android Build.VERSION.INCREMENTAL=").append(Build.VERSION.INCREMENTAL);
+        TmEffectBus adapter;
+        int slot;
+        boolean quarantined;
+        synchronized (TmEffectBus.class) {
+            out.append(" status=").append(status()).append('\n');
+            adapter = bus;
+            if (adapter == null) return out.append("# BT MIX OEM adapter unavailable or unopened\n").toString();
+            slot = adapter.slot;
+            quarantined = adapter.isQuarantined();
+        }
+        adapter.appendReport(out, slot, quarantined);
+        return out.toString();
+    }
+
+    private void appendReport(StringBuilder out, int slot, boolean quarantined) {
+        out.append("# BT MIX current=").append(readForReport(current))
+            .append(" requestedMain=").append(BASE).append(" requestedAux=CH").append(CHANNEL)
+            .append("/VG").append(GROUP).append(" slot=").append(slot)
+            .append(" quarantined=").append(quarantined)
+            .append(" priorityStack=");
+        for (int id : PRIORITY_SLOTS) out.append(' ').append(id).append('=').append(readForReport(stack, id));
+        out.append('\n');
+        appendParams(out, "main", BASE);
+        if (slot > 70) appendParams(out, "aux", slot);
+    }
+
+    private Object readForReport(Method method, Object... arguments) {
+        try { return method.invoke(manager, arguments); }
+        catch (Exception | LinkageError failure) { return "unavailable (" + failure.getClass().getSimpleName() + ")"; }
+    }
+
+    private void appendParams(StringBuilder out, String label, int id) {
+        out.append("# BT MIX ").append(label).append(" id=").append(id)
+            .append(" active=").append(readForReport(stack, id));
+        try {
+            Object values = params.invoke(manager, id);
+            if (values != null) {
+                out.append(" owner/name=").append(name.invoke(values))
+                    .append(" CH=").append(channel.invoke(values)).append(" VG=").append(group.invoke(values))
+                    .append(" muteMain=").append(muteMain.invoke(values))
+                    .append(" muteTTS=").append(muteTts.invoke(values))
+                    .append(" forcedAVUnmute=").append(force.invoke(values));
+            } else {
+                out.append(" params=unavailable");
+            }
+        } catch (Exception | LinkageError failure) {
+            out.append(" params=unavailable (").append(failure.getClass().getSimpleName()).append(')');
+        }
+        out.append('\n');
+    }
 
     public static synchronized void pcmError(String message) {
         detail = "BT MIX PCM: " + message;

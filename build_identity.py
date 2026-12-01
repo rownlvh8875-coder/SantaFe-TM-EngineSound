@@ -8,7 +8,8 @@ from pathlib import Path
 
 PACKAGE = "kr.tm.easdlab"
 LABEL = "e-ASD TM Lab"
-VERSION = "1.33.0-tm.1"
+VERSION = "1.33.0-tm.2"
+VERSION_CODE = 13301
 ORIGINAL_PACKAGE = "com.easd.app"
 HASHES = {
     "AndroidManifest.xml": "0f652fbed4dd762dcb3dcaa6c3b698eaebfc1f02943a8c6525b538b85a45ba71",
@@ -92,6 +93,11 @@ def patch_manifest(xml):
                     removed.append(before[value])
                     skipped = 1
                     continue
+            if tag == "manifest":
+                position = attrs["versionCode"] + 16
+                if struct.unpack_from("<I", node, position)[0] != 13300:
+                    raise ValueError("Unexpected original version code")
+                struct.pack_into("<I", node, position, VERSION_CODE)
             if tag in ("application", "activity"):
                 pos = attrs["label"]
                 struct.pack_into("<I", node, pos + 8, label_id)

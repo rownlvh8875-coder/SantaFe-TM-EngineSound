@@ -5,10 +5,11 @@ import android.media.AudioTrack;
 /** Android-side observations on the one optional Bluetooth trial track. */
 public final class TmPcmMeter {
     private static final long SECOND = 1000000000L;
+    private static final int FADE_SAMPLES = 2 * 44100 * 60 / 1000;
     private static volatile AudioTrack active;
     private static volatile String snapshot = "";
     private static long windowStart, requested, accepted, previousHead;
-    private static int peak;
+    private static int peak, fadeSamplesWritten;
 
     private TmPcmMeter() { }
 
@@ -21,6 +22,7 @@ public final class TmPcmMeter {
         requested = 0;
         accepted = 0;
         peak = 0;
+        fadeSamplesWritten = 0;
         previousHead = readHead(track);
         snapshot = "PCM 대기";
         active = track;
@@ -33,6 +35,19 @@ public final class TmPcmMeter {
         }
     }
 
+    public static void prepare(AudioTrack track, short[] data, int count) {
+        if (active == track) fade(track, data, count);
+    }
+
+    private static synchronized void fade(AudioTrack track, short[] data, int count) {
+        if (active != track) return;
+        int end = Math.min(Math.min(data.length, count), FADE_SAMPLES - fadeSamplesWritten);
+        for (int i = 0; i < end; i++) {
+            int stereoFrame = (fadeSamplesWritten + i) / 2;
+            data[i] = (short) (data[i] * stereoFrame / (FADE_SAMPLES / 2));
+        }
+    }
+
     public static void written(AudioTrack track, short[] data, int count, int result) {
         if (active == track) writeAt(track, data, count, result, System.nanoTime());
     }
@@ -42,6 +57,7 @@ public final class TmPcmMeter {
         requested += count;
         if (result > 0) {
             accepted += result;
+            fadeSamplesWritten = Math.min(FADE_SAMPLES, fadeSamplesWritten + Math.min(count, result));
             // CabinTrack receives interleaved stereo in blocks of 512 shorts.
             int end = Math.min(result, Math.min(data.length, count));
             for (int i = 0; i < end; i++) peak = Math.max(peak, Math.abs((int)data[i]));
