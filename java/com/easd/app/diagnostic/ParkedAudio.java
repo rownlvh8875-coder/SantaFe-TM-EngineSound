@@ -71,6 +71,7 @@ public final class ParkedAudio {
         boolean routeOpened;
         AudioTrack track;
         int accepted, requested;
+        final int[] acceptedByStage = new int[TrialData.TONE_LEVELS_DBFS.length];
         Session(Activity screen, File usb) {
             this.screen = screen;
             this.usb = usb;
@@ -111,7 +112,11 @@ public final class ParkedAudio {
             try {
                 notes.append("result=").append(result).append(' ').append("pcm_accepted=")
                     .append(accepted).append(" pcm_requested=").append(requested).append('\n');
-                save(notes.toString() + "heard_music=unknown heard_tone=unknown\n", false);
+                for (int i = 0; i < acceptedByStage.length; i++) {
+                    notes.append("stage_dbfs=").append(TrialData.TONE_LEVELS_DBFS[i])
+                        .append(" pcm_accepted=").append(acceptedByStage[i]).append('\n');
+                }
+                save(notes.toString() + "hearing_result=unrecorded\n", false);
             } catch (IOException e) {
                 result += "\nUSB 결과 저장 실패";
             } finally {
@@ -150,19 +155,24 @@ public final class ParkedAudio {
             track.play();
             int blockLength = rate / 100;
             short[] buffer = new short[blockLength * channels];
-            for (int frame = 0; frame < rate * 3;) {
+            int totalFrames = rate * acceptedByStage.length;
+            for (int frame = 0; frame < totalFrames;) {
                 checkRoute();
-                int count = Math.min(blockLength, rate * 3 - frame);
+                int stage = frame / rate;
+                int count = Math.min(blockLength, rate - frame % rate);
                 TrialData.fillTone(buffer, frame, count, rate, channels);
                 int length = count * channels;
                 requested += length;
                 int written = track.write(buffer, 0, length);
-                if (written > 0) accepted += written;
+                if (written > 0) {
+                    accepted += written;
+                    acceptedByStage[stage] += written;
+                }
                 if (written != length) throw new IOException("PCM 부분 쓰기 또는 오류 " + written + "/" + length);
                 frame += count;
             }
             long drain = System.nanoTime();
-            while (track.getPlaybackHeadPosition() < rate * 3
+            while (track.getPlaybackHeadPosition() < totalFrames
                     && System.nanoTime() - drain < TimeUnit.MILLISECONDS.toNanos(500)) {
                 checkRoute();
                 try { Thread.sleep(20); }
@@ -172,9 +182,9 @@ public final class ParkedAudio {
                 }
             }
             int frames = track.getPlaybackHeadPosition();
-            notes.append("playback_frames=").append(frames).append(" source_check=15\n");
             checkRoute();
-            return frames >= rate * 3 ? "Android PCM 재생 완료" : "Android PCM 재생 위치가 끝까지 진행되지 않음";
+            notes.append("playback_frames=").append(frames).append(" source_check=15\n");
+            return frames >= totalFrames ? "Android PCM 재생 완료" : "Android PCM 재생 위치가 끝까지 진행되지 않음";
         }
 
         private void checkParking() throws IOException {
@@ -199,8 +209,13 @@ public final class ParkedAudio {
             screen.runOnUiThread(new Runnable() {
                 @Override public void run() {
                     if (screen.isFinishing() || screen.isDestroyed()) return;
-                    String[] labels = {"시험 중 블루투스 음악이 들렸음", "시험음이 들렸음",
-                        "두 소리가 같은 순간에 겹쳐 들렸음"};
+                    int last = TrialData.TONE_LEVELS_DBFS.length + 1;
+                    String[] labels = new String[last + 1];
+                    labels[0] = "시험 중 블루투스 음악이 들렸음";
+                    for (int i = 0; i < TrialData.TONE_LEVELS_DBFS.length; i++) {
+                        labels[i + 1] = TrialData.TONE_LEVELS_DBFS[i] + " dBFS 시험음이 들렸음";
+                    }
+                    labels[last] = "음악과 시험음이 같은 순간에 겹쳐 들렸음";
                     final boolean[] heard = new boolean[labels.length];
                     new AlertDialog.Builder(screen).setTitle("동시 출력 시험 · " + result)
                         .setMultiChoiceItems(labels, heard, new DialogInterface.OnMultiChoiceClickListener() {
@@ -210,8 +225,14 @@ public final class ParkedAudio {
                         }).setNegativeButton("닫기", null)
                         .setPositiveButton("결과 저장", new DialogInterface.OnClickListener() {
                             @Override public void onClick(DialogInterface popup, int selected) {
-                                final String line = "heard_music=" + heard[0] + " heard_tone=" + heard[1]
-                                    + " heard_together=" + heard[2] + "\n";
+                                StringBuilder resultLine = new StringBuilder("hearing_result=recorded heard_music=")
+                                    .append(heard[0]);
+                                for (int i = 0; i < TrialData.TONE_LEVELS_DBFS.length; i++) {
+                                    resultLine.append(" heard_").append(TrialData.TONE_LEVELS_DBFS[i])
+                                        .append("_dbfs=").append(heard[i + 1]);
+                                }
+                                final String line = resultLine.append(" heard_together=")
+                                    .append(heard[heard.length - 1]).append('\n').toString();
                                 new Thread(new Runnable() {
                                     @Override public void run() {
                                         String message = report.getName();

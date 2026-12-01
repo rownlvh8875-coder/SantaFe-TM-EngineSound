@@ -4994,33 +4994,33 @@
 +.method constructor <init>(JLjava/lang/Object;FFFI)V
 +    .registers 8
 +
-+    .line 59
++    .line 57
 +    invoke-direct {p0}, Ljava/lang/Object;-><init>()V
 +
-+    .line 60
++    .line 58
 +    iput-wide p1, p0, Lcom/easd/app/diagnostic/DriveTrace$Sample;->now:J
 +
-+    .line 61
++    .line 59
 +    iput-object p3, p0, Lcom/easd/app/diagnostic/DriveTrace$Sample;->tmu:Ljava/lang/Object;
 +
-+    .line 62
++    .line 60
 +    iput p4, p0, Lcom/easd/app/diagnostic/DriveTrace$Sample;->speed:F
 +
-+    .line 63
++    .line 61
 +    iput p5, p0, Lcom/easd/app/diagnostic/DriveTrace$Sample;->pedal:F
 +
-+    .line 64
++    .line 62
 +    iput p6, p0, Lcom/easd/app/diagnostic/DriveTrace$Sample;->rpm:F
 +
-+    .line 65
++    .line 63
 +    iput p7, p0, Lcom/easd/app/diagnostic/DriveTrace$Sample;->gear:I
 +
-+    .line 66
++    .line 64
 +    return-void
 +.end method
 --- /dev/null
 +++ b/com/easd/app/diagnostic/DriveTrace$Session.smali
-@@ -0,0 +1,534 @@
+@@ -0,0 +1,595 @@
 +.class final Lcom/easd/app/diagnostic/DriveTrace$Session;
 +.super Ljava/lang/Object;
 +.source "DriveTrace.java"
@@ -5055,6 +5055,8 @@
 +    .end annotation
 +.end field
 +
++.field final startWallMs:J
++
 +.field final started:J
 +
 +.field volatile stopping:Z
@@ -5064,17 +5066,24 @@
 +.method constructor <init>(Ljava/io/File;)V
 +    .registers 6
 +
-+    .line 76
++    .line 75
 +    invoke-direct {p0}, Ljava/lang/Object;-><init>()V
 +
-+    .line 71
++    .line 69
 +    invoke-static {}, Ljava/lang/System;->nanoTime()J
 +
 +    move-result-wide v0
 +
 +    iput-wide v0, p0, Lcom/easd/app/diagnostic/DriveTrace$Session;->started:J
 +
-+    .line 72
++    .line 70
++    invoke-static {}, Ljava/lang/System;->currentTimeMillis()J
++
++    move-result-wide v0
++
++    iput-wide v0, p0, Lcom/easd/app/diagnostic/DriveTrace$Session;->startWallMs:J
++
++    .line 71
 +    new-instance v0, Ljava/util/concurrent/ArrayBlockingQueue;
 +
 +    const/4 v1, 0x1
@@ -5083,7 +5092,7 @@
 +
 +    iput-object v0, p0, Lcom/easd/app/diagnostic/DriveTrace$Session;->queue:Ljava/util/concurrent/ArrayBlockingQueue;
 +
-+    .line 73
++    .line 72
 +    iget-wide v0, p0, Lcom/easd/app/diagnostic/DriveTrace$Session;->started:J
 +
 +    # getter for: Lcom/easd/app/diagnostic/DriveTrace;->PERIOD:J
@@ -5096,8 +5105,45 @@
 +    iput-wide v0, p0, Lcom/easd/app/diagnostic/DriveTrace$Session;->last:J
 +
 +    .line 76
-+    iput-object p1, p0, Lcom/easd/app/diagnostic/DriveTrace$Session;->file:Ljava/io/File;
++    new-instance v0, Ljava/io/File;
 +
++    new-instance v1, Ljava/io/File;
++
++    const-string v2, "e-ASD-TM-Lab/trials"
++
++    invoke-direct {v1, p1, v2}, Ljava/io/File;-><init>(Ljava/io/File;Ljava/lang/String;)V
++
++    new-instance p1, Ljava/lang/StringBuilder;
++
++    invoke-direct {p1}, Ljava/lang/StringBuilder;-><init>()V
++
++    const-string v2, "drive-"
++
++    invoke-virtual {p1, v2}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
++
++    move-result-object p1
++
++    iget-wide v2, p0, Lcom/easd/app/diagnostic/DriveTrace$Session;->startWallMs:J
++
++    invoke-virtual {p1, v2, v3}, Ljava/lang/StringBuilder;->append(J)Ljava/lang/StringBuilder;
++
++    move-result-object p1
++
++    const-string v2, ".csv"
++
++    invoke-virtual {p1, v2}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
++
++    move-result-object p1
++
++    invoke-virtual {p1}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
++
++    move-result-object p1
++
++    invoke-direct {v0, v1, p1}, Ljava/io/File;-><init>(Ljava/io/File;Ljava/lang/String;)V
++
++    iput-object v0, p0, Lcom/easd/app/diagnostic/DriveTrace$Session;->file:Ljava/io/File;
++
++    .line 77
 +    return-void
 +.end method
 +
@@ -5106,14 +5152,14 @@
 +.method public run()V
 +    .registers 21
 +
-+    .line 79
++    .line 80
 +    move-object/from16 v1, p0
 +
 +    new-instance v0, Lcom/easd/app/diagnostic/TrialData$RpmReader;
 +
 +    invoke-direct {v0}, Lcom/easd/app/diagnostic/TrialData$RpmReader;-><init>()V
 +
-+    .line 81
++    .line 82
 +    const/4 v2, 0x0
 +
 +    :try_start_8
@@ -5123,7 +5169,7 @@
 +
 +    move-result-object v3
 +
-+    .line 82
++    .line 83
 +    invoke-virtual {v3}, Ljava/io/File;->isDirectory()Z
 +
 +    move-result v4
@@ -5147,7 +5193,7 @@
 +
 +    throw v0
 +
-+    .line 83
++    .line 84
 +    :cond_23
 +    :goto_23
 +    new-instance v3, Ljava/io/BufferedWriter;
@@ -5166,26 +5212,26 @@
 +
 +    invoke-direct {v3, v4}, Ljava/io/BufferedWriter;-><init>(Ljava/io/Writer;)V
 +    :try_end_36
-+    .catch Ljava/io/IOException; {:try_start_8 .. :try_end_36} :catch_10c
-+    .catch Ljava/lang/InterruptedException; {:try_start_8 .. :try_end_36} :catch_f9
-+    .catchall {:try_start_8 .. :try_end_36} :catchall_f7
++    .catch Ljava/io/IOException; {:try_start_8 .. :try_end_36} :catch_119
++    .catch Ljava/lang/InterruptedException; {:try_start_8 .. :try_end_36} :catch_106
++    .catchall {:try_start_8 .. :try_end_36} :catchall_104
 +
-+    .line 85
++    .line 86
 +    :try_start_36
-+    const-string v4, "elapsed_ms,speed_kmh,pedal_input,virtual_rpm,virtual_gear,eng_speed_raw,rpm_call_ms,rpm_read_delay_ms"
++    const-string v4, "elapsed_ms,speed_kmh,pedal_input,virtual_rpm,virtual_gear,eng_speed_raw,rpm_call_ms,rpm_read_delay_ms,wall_ms"
 +
 +    invoke-virtual {v3, v4}, Ljava/io/BufferedWriter;->write(Ljava/lang/String;)V
 +
-+    .line 86
++    .line 87
 +    invoke-virtual {v3}, Ljava/io/BufferedWriter;->newLine()V
 +
-+    .line 87
++    .line 88
 +    invoke-virtual {v3}, Ljava/io/BufferedWriter;->flush()V
 +
-+    .line 88
++    .line 89
 +    const/4 v4, 0x0
 +
-+    .line 89
++    .line 90
 +    :goto_42
 +    iget-boolean v5, v1, Lcom/easd/app/diagnostic/DriveTrace$Session;->stopping:Z
 +
@@ -5197,35 +5243,35 @@
 +
 +    move-result v5
 +    :try_end_4c
-+    .catchall {:try_start_36 .. :try_end_4c} :catchall_ec
++    .catchall {:try_start_36 .. :try_end_4c} :catchall_f9
 +
 +    if-nez v5, :cond_4f
 +
 +    goto :goto_5e
 +
-+    .line 103
++    .line 106
 +    :cond_4f
 +    :try_start_4f
 +    invoke-virtual {v3}, Ljava/io/BufferedWriter;->close()V
 +    :try_end_52
-+    .catch Ljava/io/IOException; {:try_start_4f .. :try_end_52} :catch_10c
-+    .catch Ljava/lang/InterruptedException; {:try_start_4f .. :try_end_52} :catch_f9
-+    .catchall {:try_start_4f .. :try_end_52} :catchall_f7
++    .catch Ljava/io/IOException; {:try_start_4f .. :try_end_52} :catch_119
++    .catch Ljava/lang/InterruptedException; {:try_start_4f .. :try_end_52} :catch_106
++    .catchall {:try_start_4f .. :try_end_52} :catchall_104
 +
-+    .line 110
++    .line 113
 +    const-class v3, Lcom/easd/app/diagnostic/DriveTrace;
 +
 +    monitor-enter v3
 +
-+    .line 111
++    .line 114
 +    :try_start_55
 +    # setter for: Lcom/easd/app/diagnostic/DriveTrace;->current:Lcom/easd/app/diagnostic/DriveTrace$Session;
 +    invoke-static {v2}, Lcom/easd/app/diagnostic/DriveTrace;->access$302(Lcom/easd/app/diagnostic/DriveTrace$Session;)Lcom/easd/app/diagnostic/DriveTrace$Session;
 +
-+    .line 112
++    .line 115
 +    monitor-exit v3
 +
-+    goto/16 :goto_119
++    goto/16 :goto_126
 +
 +    :catchall_5b
 +    move-exception v0
@@ -5236,7 +5282,7 @@
 +
 +    throw v0
 +
-+    .line 90
++    .line 91
 +    :cond_5e
 +    :goto_5e
 +    :try_start_5e
@@ -5252,7 +5298,7 @@
 +
 +    check-cast v5, Lcom/easd/app/diagnostic/DriveTrace$Sample;
 +
-+    .line 91
++    .line 92
 +    invoke-static {}, Ljava/lang/System;->nanoTime()J
 +
 +    move-result-wide v6
@@ -5274,24 +5320,24 @@
 +
 +    iput-boolean v6, v1, Lcom/easd/app/diagnostic/DriveTrace$Session;->stopping:Z
 +
-+    .line 92
++    .line 93
 +    :cond_7c
 +    if-nez v5, :cond_7f
 +
 +    goto :goto_42
 +
-+    .line 93
++    .line 94
 +    :cond_7f
 +    invoke-static {}, Ljava/lang/System;->nanoTime()J
 +
 +    move-result-wide v6
 +
-+    .line 94
++    .line 95
 +    iget-wide v8, v5, Lcom/easd/app/diagnostic/DriveTrace$Sample;->now:J
 +
 +    sub-long v8, v6, v8
 +
-+    .line 95
++    .line 96
 +    # getter for: Lcom/easd/app/diagnostic/DriveTrace;->PERIOD:J
 +    invoke-static {}, Lcom/easd/app/diagnostic/DriveTrace;->access$000()J
 +
@@ -5315,14 +5361,14 @@
 +    :goto_98
 +    move-object/from16 v17, v10
 +
-+    .line 96
++    .line 97
 +    invoke-static {}, Ljava/lang/System;->nanoTime()J
 +
 +    move-result-wide v10
 +
 +    sub-long/2addr v10, v6
 +
-+    .line 97
++    .line 98
 +    sget-object v6, Ljava/util/concurrent/TimeUnit;->NANOSECONDS:Ljava/util/concurrent/TimeUnit;
 +
 +    iget-wide v12, v5, Lcom/easd/app/diagnostic/DriveTrace$Sample;->now:J
@@ -5335,6 +5381,7 @@
 +
 +    move-result-wide v6
 +
++    .line 99
 +    iget v13, v5, Lcom/easd/app/diagnostic/DriveTrace$Sample;->speed:F
 +
 +    iget v14, v5, Lcom/easd/app/diagnostic/DriveTrace$Sample;->pedal:F
@@ -5345,12 +5392,12 @@
 +
 +    sget-object v12, Ljava/util/concurrent/TimeUnit;->NANOSECONDS:Ljava/util/concurrent/TimeUnit;
 +
-+    .line 98
++    .line 100
 +    invoke-virtual {v12, v10, v11}, Ljava/util/concurrent/TimeUnit;->toMillis(J)J
 +
 +    move-result-wide v18
 +
-+    .line 97
++    .line 99
 +    move/from16 v16, v5
 +
 +    move-wide v11, v6
@@ -5361,7 +5408,7 @@
 +
 +    invoke-virtual {v3, v5}, Ljava/io/BufferedWriter;->write(Ljava/lang/String;)V
 +
-+    .line 99
++    .line 102
 +    new-instance v5, Ljava/lang/StringBuilder;
 +
 +    invoke-direct {v5}, Ljava/lang/StringBuilder;-><init>()V
@@ -5382,182 +5429,196 @@
 +
 +    move-result-object v5
 +
++    const-string v6, ","
++
++    invoke-virtual {v5, v6}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
++
++    move-result-object v5
++
++    iget-wide v6, v1, Lcom/easd/app/diagnostic/DriveTrace$Session;->startWallMs:J
++
++    add-long/2addr v6, v11
++
++    invoke-virtual {v5, v6, v7}, Ljava/lang/StringBuilder;->append(J)Ljava/lang/StringBuilder;
++
++    move-result-object v5
++
 +    invoke-virtual {v5}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
 +
 +    move-result-object v5
 +
 +    invoke-virtual {v3, v5}, Ljava/io/BufferedWriter;->write(Ljava/lang/String;)V
 +
-+    .line 100
++    .line 103
 +    invoke-virtual {v3}, Ljava/io/BufferedWriter;->newLine()V
 +
-+    .line 101
++    .line 104
 +    add-int/lit8 v4, v4, 0x1
 +
 +    rem-int/lit8 v5, v4, 0x5
 +
-+    if-nez v5, :cond_ea
++    if-nez v5, :cond_f7
 +
 +    invoke-virtual {v3}, Ljava/io/BufferedWriter;->flush()V
-+    :try_end_ea
-+    .catchall {:try_start_5e .. :try_end_ea} :catchall_ec
++    :try_end_f7
++    .catchall {:try_start_5e .. :try_end_f7} :catchall_f9
 +
-+    .line 102
-+    :cond_ea
++    .line 105
++    :cond_f7
 +    goto/16 :goto_42
 +
-+    .line 83
-+    :catchall_ec
++    .line 84
++    :catchall_f9
 +    move-exception v0
 +
 +    move-object v4, v0
 +
-+    :try_start_ee
++    :try_start_fb
 +    invoke-virtual {v3}, Ljava/io/BufferedWriter;->close()V
-+    :try_end_f1
-+    .catchall {:try_start_ee .. :try_end_f1} :catchall_f2
++    :try_end_fe
++    .catchall {:try_start_fb .. :try_end_fe} :catchall_ff
 +
-+    goto :goto_f6
++    goto :goto_103
 +
-+    :catchall_f2
++    :catchall_ff
 +    move-exception v0
 +
-+    :try_start_f3
++    :try_start_100
 +    invoke-virtual {v4, v0}, Ljava/lang/Throwable;->addSuppressed(Ljava/lang/Throwable;)V
 +
-+    :goto_f6
++    :goto_103
 +    throw v4
-+    :try_end_f7
-+    .catch Ljava/io/IOException; {:try_start_f3 .. :try_end_f7} :catch_10c
-+    .catch Ljava/lang/InterruptedException; {:try_start_f3 .. :try_end_f7} :catch_f9
-+    .catchall {:try_start_f3 .. :try_end_f7} :catchall_f7
++    :try_end_104
++    .catch Ljava/io/IOException; {:try_start_100 .. :try_end_104} :catch_119
++    .catch Ljava/lang/InterruptedException; {:try_start_100 .. :try_end_104} :catch_106
++    .catchall {:try_start_100 .. :try_end_104} :catchall_104
++
++    .line 113
++    :catchall_104
++    move-exception v0
++
++    goto :goto_12b
 +
 +    .line 110
-+    :catchall_f7
++    :catch_106
 +    move-exception v0
 +
-+    goto :goto_11e
-+
-+    .line 107
-+    :catch_f9
-+    move-exception v0
-+
-+    .line 108
-+    :try_start_fa
++    .line 111
++    :try_start_107
 +    invoke-static {}, Ljava/lang/Thread;->currentThread()Ljava/lang/Thread;
 +
 +    move-result-object v0
 +
 +    invoke-virtual {v0}, Ljava/lang/Thread;->interrupt()V
-+    :try_end_101
-+    .catchall {:try_start_fa .. :try_end_101} :catchall_f7
++    :try_end_10e
++    .catchall {:try_start_107 .. :try_end_10e} :catchall_104
 +
-+    .line 110
++    .line 113
 +    const-class v3, Lcom/easd/app/diagnostic/DriveTrace;
 +
 +    monitor-enter v3
 +
-+    .line 111
-+    :try_start_104
++    .line 114
++    :try_start_111
 +    # setter for: Lcom/easd/app/diagnostic/DriveTrace;->current:Lcom/easd/app/diagnostic/DriveTrace$Session;
 +    invoke-static {v2}, Lcom/easd/app/diagnostic/DriveTrace;->access$302(Lcom/easd/app/diagnostic/DriveTrace$Session;)Lcom/easd/app/diagnostic/DriveTrace$Session;
 +
-+    .line 112
++    .line 115
 +    monitor-exit v3
 +
-+    goto :goto_119
++    goto :goto_126
 +
-+    :catchall_109
++    :catchall_116
 +    move-exception v0
 +
 +    monitor-exit v3
-+    :try_end_10b
-+    .catchall {:try_start_104 .. :try_end_10b} :catchall_109
++    :try_end_118
++    .catchall {:try_start_111 .. :try_end_118} :catchall_116
 +
 +    throw v0
 +
-+    .line 104
-+    :catch_10c
++    .line 107
++    :catch_119
 +    move-exception v0
 +
-+    .line 106
-+    :try_start_10d
++    .line 109
++    :try_start_11a
 +    const-string v0, "\uc8fc\ud589 \ub85c\uadf8 \uc800\uc7a5 \uc2e4\ud328 \u00b7 USB\ub97c \ud655\uc778\ud574 \uc8fc\uc138\uc694"
 +
 +    # setter for: Lcom/easd/app/diagnostic/DriveTrace;->error:Ljava/lang/String;
 +    invoke-static {v0}, Lcom/easd/app/diagnostic/DriveTrace;->access$202(Ljava/lang/String;)Ljava/lang/String;
-+    :try_end_112
-+    .catchall {:try_start_10d .. :try_end_112} :catchall_f7
++    :try_end_11f
++    .catchall {:try_start_11a .. :try_end_11f} :catchall_104
 +
-+    .line 110
++    .line 113
 +    const-class v3, Lcom/easd/app/diagnostic/DriveTrace;
 +
 +    monitor-enter v3
-+
-+    .line 111
-+    :try_start_115
-+    # setter for: Lcom/easd/app/diagnostic/DriveTrace;->current:Lcom/easd/app/diagnostic/DriveTrace$Session;
-+    invoke-static {v2}, Lcom/easd/app/diagnostic/DriveTrace;->access$302(Lcom/easd/app/diagnostic/DriveTrace$Session;)Lcom/easd/app/diagnostic/DriveTrace$Session;
-+
-+    .line 112
-+    monitor-exit v3
-+
-+    .line 113
-+    :goto_119
-+    nop
 +
 +    .line 114
++    :try_start_122
++    # setter for: Lcom/easd/app/diagnostic/DriveTrace;->current:Lcom/easd/app/diagnostic/DriveTrace$Session;
++    invoke-static {v2}, Lcom/easd/app/diagnostic/DriveTrace;->access$302(Lcom/easd/app/diagnostic/DriveTrace$Session;)Lcom/easd/app/diagnostic/DriveTrace$Session;
++
++    .line 115
++    monitor-exit v3
++
++    .line 116
++    :goto_126
++    nop
++
++    .line 117
 +    return-void
 +
-+    .line 112
-+    :catchall_11b
++    .line 115
++    :catchall_128
 +    move-exception v0
 +
 +    monitor-exit v3
-+    :try_end_11d
-+    .catchall {:try_start_115 .. :try_end_11d} :catchall_11b
++    :try_end_12a
++    .catchall {:try_start_122 .. :try_end_12a} :catchall_128
 +
 +    throw v0
 +
-+    .line 110
-+    :goto_11e
++    .line 113
++    :goto_12b
 +    const-class v3, Lcom/easd/app/diagnostic/DriveTrace;
 +
 +    monitor-enter v3
 +
-+    .line 111
-+    :try_start_121
++    .line 114
++    :try_start_12e
 +    # setter for: Lcom/easd/app/diagnostic/DriveTrace;->current:Lcom/easd/app/diagnostic/DriveTrace$Session;
 +    invoke-static {v2}, Lcom/easd/app/diagnostic/DriveTrace;->access$302(Lcom/easd/app/diagnostic/DriveTrace$Session;)Lcom/easd/app/diagnostic/DriveTrace$Session;
 +
-+    .line 112
++    .line 115
 +    monitor-exit v3
-+    :try_end_125
-+    .catchall {:try_start_121 .. :try_end_125} :catchall_126
++    :try_end_132
++    .catchall {:try_start_12e .. :try_end_132} :catchall_133
 +
-+    .line 113
++    .line 116
 +    throw v0
 +
-+    .line 112
-+    :catchall_126
++    .line 115
++    :catchall_133
 +    move-exception v0
 +
-+    :try_start_127
++    :try_start_134
 +    monitor-exit v3
-+    :try_end_128
-+    .catchall {:try_start_127 .. :try_end_128} :catchall_126
++    :try_end_135
++    .catchall {:try_start_134 .. :try_end_135} :catchall_133
 +
-+    goto :goto_12a
++    goto :goto_137
 +
-+    :goto_129
++    :goto_136
 +    throw v0
 +
-+    :goto_12a
-+    goto :goto_129
++    :goto_137
++    goto :goto_136
 +.end method
 --- /dev/null
 +++ b/com/easd/app/diagnostic/DriveTrace.smali
-@@ -0,0 +1,396 @@
+@@ -0,0 +1,358 @@
 +.class public final Lcom/easd/app/diagnostic/DriveTrace;
 +.super Ljava/lang/Object;
 +.source "DriveTrace.java"
@@ -5608,7 +5669,7 @@
 +
 +    sput-wide v0, Lcom/easd/app/diagnostic/DriveTrace;->DURATION:J
 +
-+    .line 117
++    .line 120
 +    const-string v0, ""
 +
 +    sput-object v0, Lcom/easd/app/diagnostic/DriveTrace;->error:Ljava/lang/String;
@@ -5688,10 +5749,10 @@
 +.method public static sample(Ljava/lang/Object;FFFI)V
 +    .registers 15
 +
-+    .line 41
++    .line 39
 +    sget-object v0, Lcom/easd/app/diagnostic/DriveTrace;->current:Lcom/easd/app/diagnostic/DriveTrace$Session;
 +
-+    .line 42
++    .line 40
 +    if-eqz v0, :cond_41
 +
 +    iget-boolean v1, v0, Lcom/easd/app/diagnostic/DriveTrace$Session;->stopping:Z
@@ -5700,13 +5761,13 @@
 +
 +    goto :goto_41
 +
-+    .line 43
++    .line 41
 +    :cond_9
 +    invoke-static {}, Ljava/lang/System;->nanoTime()J
 +
 +    move-result-wide v3
 +
-+    .line 44
++    .line 42
 +    iget-wide v1, v0, Lcom/easd/app/diagnostic/DriveTrace$Session;->started:J
 +
 +    sub-long v1, v3, v1
@@ -5717,15 +5778,15 @@
 +
 +    if-ltz v7, :cond_1b
 +
-+    .line 45
++    .line 43
 +    const/4 p0, 0x1
 +
 +    iput-boolean p0, v0, Lcom/easd/app/diagnostic/DriveTrace$Session;->stopping:Z
 +
-+    .line 46
++    .line 44
 +    return-void
 +
-+    .line 48
++    .line 46
 +    :cond_1b
 +    iget-object v1, v0, Lcom/easd/app/diagnostic/DriveTrace$Session;->queue:Ljava/util/concurrent/ArrayBlockingQueue;
 +
@@ -5747,11 +5808,11 @@
 +
 +    goto :goto_40
 +
-+    .line 49
++    .line 47
 +    :cond_2e
 +    iput-wide v3, v0, Lcom/easd/app/diagnostic/DriveTrace$Session;->last:J
 +
-+    .line 50
++    .line 48
 +    iget-object v0, v0, Lcom/easd/app/diagnostic/DriveTrace$Session;->queue:Ljava/util/concurrent/ArrayBlockingQueue;
 +
 +    new-instance v2, Lcom/easd/app/diagnostic/DriveTrace$Sample;
@@ -5770,15 +5831,15 @@
 +
 +    invoke-virtual {v0, v2}, Ljava/util/concurrent/ArrayBlockingQueue;->offer(Ljava/lang/Object;)Z
 +
-+    .line 51
++    .line 49
 +    return-void
 +
-+    .line 48
++    .line 46
 +    :cond_40
 +    :goto_40
 +    return-void
 +
-+    .line 42
++    .line 40
 +    :cond_41
 +    :goto_41
 +    return-void
@@ -5805,20 +5866,20 @@
 +.method public static takeError()Ljava/lang/String;
 +    .registers 2
 +
-+    .line 120
++    .line 123
 +    sget-object v0, Lcom/easd/app/diagnostic/DriveTrace;->error:Ljava/lang/String;
 +
-+    .line 121
++    .line 124
 +    const-string v1, ""
 +
 +    sput-object v1, Lcom/easd/app/diagnostic/DriveTrace;->error:Ljava/lang/String;
 +
-+    .line 122
++    .line 125
 +    return-object v0
 +.end method
 +
 +.method public static declared-synchronized toggle(Ljava/io/File;)Ljava/lang/String;
-+    .registers 6
++    .registers 4
 +
 +    const-class v0, Lcom/easd/app/diagnostic/DriveTrace;
 +
@@ -5836,7 +5897,7 @@
 +    .line 29
 +    const-string p0, "\uc8fc\ud589 \ub85c\uadf8 \uc800\uc7a5 \uc911"
 +    :try_end_c
-+    .catchall {:try_start_3 .. :try_end_c} :catchall_67
++    .catchall {:try_start_3 .. :try_end_c} :catchall_40
 +
 +    monitor-exit v0
 +
@@ -5849,7 +5910,7 @@
 +    :try_start_10
 +    const-string p0, "USB\ub97c \uba3c\uc800 \uc5f0\uacb0\ud574 \uc8fc\uc138\uc694"
 +    :try_end_12
-+    .catchall {:try_start_10 .. :try_end_12} :catchall_67
++    .catchall {:try_start_10 .. :try_end_12} :catchall_40
 +
 +    monitor-exit v0
 +
@@ -5858,63 +5919,23 @@
 +    .line 32
 +    :cond_14
 +    :try_start_14
-+    new-instance v1, Ljava/io/File;
++    new-instance v1, Lcom/easd/app/diagnostic/DriveTrace$Session;
 +
-+    new-instance v2, Ljava/io/File;
-+
-+    const-string v3, "e-ASD-TM-Lab/trials"
-+
-+    invoke-direct {v2, p0, v3}, Ljava/io/File;-><init>(Ljava/io/File;Ljava/lang/String;)V
-+
-+    new-instance p0, Ljava/lang/StringBuilder;
-+
-+    invoke-direct {p0}, Ljava/lang/StringBuilder;-><init>()V
-+
-+    const-string v3, "drive-"
-+
-+    invoke-virtual {p0, v3}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
-+
-+    move-result-object p0
++    invoke-direct {v1, p0}, Lcom/easd/app/diagnostic/DriveTrace$Session;-><init>(Ljava/io/File;)V
 +
 +    .line 33
-+    invoke-static {}, Ljava/lang/System;->currentTimeMillis()J
-+
-+    move-result-wide v3
-+
-+    invoke-virtual {p0, v3, v4}, Ljava/lang/StringBuilder;->append(J)Ljava/lang/StringBuilder;
-+
-+    move-result-object p0
-+
-+    const-string v3, ".csv"
-+
-+    invoke-virtual {p0, v3}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
-+
-+    move-result-object p0
-+
-+    invoke-virtual {p0}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
-+
-+    move-result-object p0
-+
-+    invoke-direct {v1, v2, p0}, Ljava/io/File;-><init>(Ljava/io/File;Ljava/lang/String;)V
++    sput-object v1, Lcom/easd/app/diagnostic/DriveTrace;->current:Lcom/easd/app/diagnostic/DriveTrace$Session;
 +
 +    .line 34
-+    new-instance p0, Lcom/easd/app/diagnostic/DriveTrace$Session;
++    new-instance p0, Ljava/lang/Thread;
 +
-+    invoke-direct {p0, v1}, Lcom/easd/app/diagnostic/DriveTrace$Session;-><init>(Ljava/io/File;)V
++    const-string v2, "tm-drive-trace"
++
++    invoke-direct {p0, v1, v2}, Ljava/lang/Thread;-><init>(Ljava/lang/Runnable;Ljava/lang/String;)V
++
++    invoke-virtual {p0}, Ljava/lang/Thread;->start()V
 +
 +    .line 35
-+    sput-object p0, Lcom/easd/app/diagnostic/DriveTrace;->current:Lcom/easd/app/diagnostic/DriveTrace$Session;
-+
-+    .line 36
-+    new-instance v2, Ljava/lang/Thread;
-+
-+    const-string v3, "tm-drive-trace"
-+
-+    invoke-direct {v2, p0, v3}, Ljava/lang/Thread;-><init>(Ljava/lang/Runnable;Ljava/lang/String;)V
-+
-+    invoke-virtual {v2}, Ljava/lang/Thread;->start()V
-+
-+    .line 37
 +    new-instance p0, Ljava/lang/StringBuilder;
 +
 +    invoke-direct {p0}, Ljava/lang/StringBuilder;-><init>()V
@@ -5924,6 +5945,8 @@
 +    invoke-virtual {p0, v2}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
 +
 +    move-result-object p0
++
++    iget-object v1, v1, Lcom/easd/app/diagnostic/DriveTrace$Session;->file:Ljava/io/File;
 +
 +    invoke-virtual {v1}, Ljava/io/File;->getName()Ljava/lang/String;
 +
@@ -5936,21 +5959,21 @@
 +    invoke-virtual {p0}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
 +
 +    move-result-object p0
-+    :try_end_65
-+    .catchall {:try_start_14 .. :try_end_65} :catchall_67
++    :try_end_3e
++    .catchall {:try_start_14 .. :try_end_3e} :catchall_40
 +
 +    monitor-exit v0
 +
 +    return-object p0
 +
 +    .line 26
-+    :catchall_67
++    :catchall_40
 +    move-exception p0
 +
-+    :try_start_68
++    :try_start_41
 +    monitor-exit v0
-+    :try_end_69
-+    .catchall {:try_start_68 .. :try_end_69} :catchall_67
++    :try_end_42
++    .catchall {:try_start_41 .. :try_end_42} :catchall_40
 +
 +    throw p0
 +.end method
@@ -6040,7 +6063,7 @@
 +        }
 +    .end annotation
 +
-+    .line 221
++    .line 242
 +    iput-object p1, p0, Lcom/easd/app/diagnostic/ParkedAudio$Session$1$1$1$1;->this$3:Lcom/easd/app/diagnostic/ParkedAudio$Session$1$1$1;
 +
 +    iput-object p2, p0, Lcom/easd/app/diagnostic/ParkedAudio$Session$1$1$1$1;->val$shown:Ljava/lang/String;
@@ -6055,7 +6078,7 @@
 +.method public run()V
 +    .registers 3
 +
-+    .line 222
++    .line 243
 +    iget-object v0, p0, Lcom/easd/app/diagnostic/ParkedAudio$Session$1$1$1$1;->this$3:Lcom/easd/app/diagnostic/ParkedAudio$Session$1$1$1;
 +
 +    iget-object v0, v0, Lcom/easd/app/diagnostic/ParkedAudio$Session$1$1$1;->this$2:Lcom/easd/app/diagnostic/ParkedAudio$Session$1$1;
@@ -6121,7 +6144,7 @@
 +        }
 +    .end annotation
 +
-+    .line 215
++    .line 236
 +    iput-object p1, p0, Lcom/easd/app/diagnostic/ParkedAudio$Session$1$1$1;->this$2:Lcom/easd/app/diagnostic/ParkedAudio$Session$1$1;
 +
 +    iput-object p2, p0, Lcom/easd/app/diagnostic/ParkedAudio$Session$1$1$1;->val$line:Ljava/lang/String;
@@ -6136,7 +6159,7 @@
 +.method public run()V
 +    .registers 5
 +
-+    .line 217
++    .line 238
 +    iget-object v0, p0, Lcom/easd/app/diagnostic/ParkedAudio$Session$1$1$1;->this$2:Lcom/easd/app/diagnostic/ParkedAudio$Session$1$1;
 +
 +    iget-object v0, v0, Lcom/easd/app/diagnostic/ParkedAudio$Session$1$1;->this$1:Lcom/easd/app/diagnostic/ParkedAudio$Session$1;
@@ -6149,7 +6172,7 @@
 +
 +    move-result-object v0
 +
-+    .line 218
++    .line 239
 +    :try_start_c
 +    iget-object v1, p0, Lcom/easd/app/diagnostic/ParkedAudio$Session$1$1$1;->this$2:Lcom/easd/app/diagnostic/ParkedAudio$Session$1$1;
 +
@@ -6166,7 +6189,7 @@
 +    :try_end_18
 +    .catch Ljava/io/IOException; {:try_start_c .. :try_end_18} :catch_19
 +
-+    .line 219
++    .line 240
 +    goto :goto_1c
 +
 +    :catch_19
@@ -6174,11 +6197,11 @@
 +
 +    const-string v0, "USB \uacb0\uacfc \uc800\uc7a5 \uc2e4\ud328"
 +
-+    .line 220
++    .line 241
 +    :goto_1c
 +    nop
 +
-+    .line 221
++    .line 242
 +    iget-object v1, p0, Lcom/easd/app/diagnostic/ParkedAudio$Session$1$1$1;->this$2:Lcom/easd/app/diagnostic/ParkedAudio$Session$1$1;
 +
 +    iget-object v1, v1, Lcom/easd/app/diagnostic/ParkedAudio$Session$1$1;->this$1:Lcom/easd/app/diagnostic/ParkedAudio$Session$1;
@@ -6193,12 +6216,12 @@
 +
 +    invoke-virtual {v1, v2}, Landroid/app/Activity;->runOnUiThread(Ljava/lang/Runnable;)V
 +
-+    .line 224
++    .line 245
 +    return-void
 +.end method
 --- /dev/null
 +++ b/com/easd/app/diagnostic/ParkedAudio$Session$1$1.smali
-@@ -0,0 +1,140 @@
+@@ -0,0 +1,168 @@
 +.class Lcom/easd/app/diagnostic/ParkedAudio$Session$1$1;
 +.super Ljava/lang/Object;
 +.source "ParkedAudio.java"
@@ -6244,7 +6267,7 @@
 +        }
 +    .end annotation
 +
-+    .line 211
++    .line 226
 +    iput-object p1, p0, Lcom/easd/app/diagnostic/ParkedAudio$Session$1$1;->this$1:Lcom/easd/app/diagnostic/ParkedAudio$Session$1;
 +
 +    iput-object p2, p0, Lcom/easd/app/diagnostic/ParkedAudio$Session$1$1;->val$heard:[Z
@@ -6257,18 +6280,14 @@
 +
 +# virtual methods
 +.method public onClick(Landroid/content/DialogInterface;I)V
-+    .registers 4
++    .registers 5
 +
-+    .line 213
++    .line 228
 +    new-instance p1, Ljava/lang/StringBuilder;
 +
-+    invoke-direct {p1}, Ljava/lang/StringBuilder;-><init>()V
++    const-string p2, "hearing_result=recorded heard_music="
 +
-+    const-string p2, "heard_music="
-+
-+    invoke-virtual {p1, p2}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
-+
-+    move-result-object p1
++    invoke-direct {p1, p2}, Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V
 +
 +    iget-object p2, p0, Lcom/easd/app/diagnostic/ParkedAudio$Session$1$1;->val$heard:[Z
 +
@@ -6276,26 +6295,53 @@
 +
 +    aget-boolean p2, p2, v0
 +
++    .line 229
 +    invoke-virtual {p1, p2}, Ljava/lang/StringBuilder;->append(Z)Ljava/lang/StringBuilder;
 +
 +    move-result-object p1
 +
-+    const-string p2, " heard_tone="
++    .line 230
++    :goto_10
++    sget-object p2, Lcom/easd/app/diagnostic/TrialData;->TONE_LEVELS_DBFS:[I
++
++    array-length p2, p2
++
++    if-ge v0, p2, :cond_33
++
++    .line 231
++    const-string p2, " heard_"
 +
 +    invoke-virtual {p1, p2}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
 +
-+    move-result-object p1
++    move-result-object p2
 +
-+    iget-object p2, p0, Lcom/easd/app/diagnostic/ParkedAudio$Session$1$1;->val$heard:[Z
++    sget-object v1, Lcom/easd/app/diagnostic/TrialData;->TONE_LEVELS_DBFS:[I
 +
-+    const/4 v0, 0x1
++    aget v1, v1, v0
 +
-+    aget-boolean p2, p2, v0
++    invoke-virtual {p2, v1}, Ljava/lang/StringBuilder;->append(I)Ljava/lang/StringBuilder;
 +
-+    invoke-virtual {p1, p2}, Ljava/lang/StringBuilder;->append(Z)Ljava/lang/StringBuilder;
++    move-result-object p2
 +
-+    move-result-object p1
++    .line 232
++    const-string v1, "_dbfs="
 +
++    invoke-virtual {p2, v1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
++
++    move-result-object p2
++
++    iget-object v1, p0, Lcom/easd/app/diagnostic/ParkedAudio$Session$1$1;->val$heard:[Z
++
++    add-int/lit8 v0, v0, 0x1
++
++    aget-boolean v1, v1, v0
++
++    invoke-virtual {p2, v1}, Ljava/lang/StringBuilder;->append(Z)Ljava/lang/StringBuilder;
++
++    goto :goto_10
++
++    .line 234
++    :cond_33
 +    const-string p2, " heard_together="
 +
 +    invoke-virtual {p1, p2}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
@@ -6304,17 +6350,22 @@
 +
 +    iget-object p2, p0, Lcom/easd/app/diagnostic/ParkedAudio$Session$1$1;->val$heard:[Z
 +
-+    const/4 v0, 0x2
++    iget-object v0, p0, Lcom/easd/app/diagnostic/ParkedAudio$Session$1$1;->val$heard:[Z
++
++    array-length v0, v0
++
++    add-int/lit8 v0, v0, -0x1
 +
 +    aget-boolean p2, p2, v0
 +
++    .line 235
 +    invoke-virtual {p1, p2}, Ljava/lang/StringBuilder;->append(Z)Ljava/lang/StringBuilder;
 +
 +    move-result-object p1
 +
-+    const-string p2, "\n"
++    const/16 p2, 0xa
 +
-+    invoke-virtual {p1, p2}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
++    invoke-virtual {p1, p2}, Ljava/lang/StringBuilder;->append(C)Ljava/lang/StringBuilder;
 +
 +    move-result-object p1
 +
@@ -6322,7 +6373,7 @@
 +
 +    move-result-object p1
 +
-+    .line 215
++    .line 236
 +    new-instance p2, Ljava/lang/Thread;
 +
 +    new-instance v0, Lcom/easd/app/diagnostic/ParkedAudio$Session$1$1$1;
@@ -6333,10 +6384,10 @@
 +
 +    invoke-direct {p2, v0, p1}, Ljava/lang/Thread;-><init>(Ljava/lang/Runnable;Ljava/lang/String;)V
 +
-+    .line 225
++    .line 246
 +    invoke-virtual {p2}, Ljava/lang/Thread;->start()V
 +
-+    .line 226
++    .line 247
 +    return-void
 +.end method
 --- /dev/null
@@ -6387,7 +6438,7 @@
 +        }
 +    .end annotation
 +
-+    .line 206
++    .line 221
 +    iput-object p1, p0, Lcom/easd/app/diagnostic/ParkedAudio$Session$1$2;->this$1:Lcom/easd/app/diagnostic/ParkedAudio$Session$1;
 +
 +    iput-object p2, p0, Lcom/easd/app/diagnostic/ParkedAudio$Session$1$2;->val$heard:[Z
@@ -6402,17 +6453,17 @@
 +.method public onClick(Landroid/content/DialogInterface;IZ)V
 +    .registers 4
 +
-+    .line 208
++    .line 223
 +    iget-object p1, p0, Lcom/easd/app/diagnostic/ParkedAudio$Session$1$2;->val$heard:[Z
 +
 +    aput-boolean p3, p1, p2
 +
-+    .line 209
++    .line 224
 +    return-void
 +.end method
 --- /dev/null
 +++ b/com/easd/app/diagnostic/ParkedAudio$Session$1.smali
-@@ -0,0 +1,183 @@
+@@ -0,0 +1,227 @@
 +.class Lcom/easd/app/diagnostic/ParkedAudio$Session$1;
 +.super Ljava/lang/Object;
 +.source "ParkedAudio.java"
@@ -6458,7 +6509,7 @@
 +        }
 +    .end annotation
 +
-+    .line 199
++    .line 209
 +    iput-object p1, p0, Lcom/easd/app/diagnostic/ParkedAudio$Session$1;->this$0:Lcom/easd/app/diagnostic/ParkedAudio$Session;
 +
 +    iput-object p2, p0, Lcom/easd/app/diagnostic/ParkedAudio$Session$1;->val$result:Ljava/lang/String;
@@ -6471,9 +6522,9 @@
 +
 +# virtual methods
 +.method public run()V
-+    .registers 6
++    .registers 8
 +
-+    .line 201
++    .line 211
 +    iget-object v0, p0, Lcom/easd/app/diagnostic/ParkedAudio$Session$1;->this$0:Lcom/easd/app/diagnostic/ParkedAudio$Session;
 +
 +    iget-object v0, v0, Lcom/easd/app/diagnostic/ParkedAudio$Session;->screen:Landroid/app/Activity;
@@ -6482,7 +6533,7 @@
 +
 +    move-result v0
 +
-+    if-nez v0, :cond_6a
++    if-nez v0, :cond_8e
 +
 +    iget-object v0, p0, Lcom/easd/app/diagnostic/ParkedAudio$Session$1;->this$0:Lcom/easd/app/diagnostic/ParkedAudio$Session;
 +
@@ -6492,45 +6543,89 @@
 +
 +    move-result v0
 +
-+    if-eqz v0, :cond_15
++    if-eqz v0, :cond_16
 +
-+    goto :goto_6a
++    goto/16 :goto_8e
 +
-+    .line 202
-+    :cond_15
-+    const/4 v0, 0x3
++    .line 212
++    :cond_16
++    sget-object v0, Lcom/easd/app/diagnostic/TrialData;->TONE_LEVELS_DBFS:[I
 +
-+    new-array v1, v0, [Ljava/lang/String;
++    array-length v0, v0
 +
-+    const/4 v2, 0x0
++    add-int/lit8 v0, v0, 0x1
 +
++    .line 213
++    add-int/lit8 v1, v0, 0x1
++
++    new-array v2, v1, [Ljava/lang/String;
++
++    .line 214
 +    const-string v3, "\uc2dc\ud5d8 \uc911 \ube14\ub8e8\ud22c\uc2a4 \uc74c\uc545\uc774 \ub4e4\ub838\uc74c"
 +
-+    aput-object v3, v1, v2
++    const/4 v4, 0x0
 +
-+    const/4 v2, 0x1
++    aput-object v3, v2, v4
 +
-+    const-string v3, "\uc2dc\ud5d8\uc74c\uc774 \ub4e4\ub838\uc74c"
++    .line 215
++    nop
 +
-+    aput-object v3, v1, v2
++    :goto_25
++    sget-object v3, Lcom/easd/app/diagnostic/TrialData;->TONE_LEVELS_DBFS:[I
 +
-+    const/4 v2, 0x2
++    array-length v3, v3
 +
-+    const-string v3, "\ub450 \uc18c\ub9ac\uac00 \uac19\uc740 \uc21c\uac04\uc5d0 \uacb9\uccd0 \ub4e4\ub838\uc74c"
++    if-ge v4, v3, :cond_47
 +
-+    aput-object v3, v1, v2
++    .line 216
++    add-int/lit8 v3, v4, 0x1
 +
-+    .line 204
-+    new-array v0, v0, [Z
++    new-instance v5, Ljava/lang/StringBuilder;
 +
-+    .line 205
-+    new-instance v2, Landroid/app/AlertDialog$Builder;
++    invoke-direct {v5}, Ljava/lang/StringBuilder;-><init>()V
++
++    sget-object v6, Lcom/easd/app/diagnostic/TrialData;->TONE_LEVELS_DBFS:[I
++
++    aget v4, v6, v4
++
++    invoke-virtual {v5, v4}, Ljava/lang/StringBuilder;->append(I)Ljava/lang/StringBuilder;
++
++    move-result-object v4
++
++    const-string v5, " dBFS \uc2dc\ud5d8\uc74c\uc774 \ub4e4\ub838\uc74c"
++
++    invoke-virtual {v4, v5}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
++
++    move-result-object v4
++
++    invoke-virtual {v4}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
++
++    move-result-object v4
++
++    aput-object v4, v2, v3
++
++    .line 215
++    move v4, v3
++
++    goto :goto_25
++
++    .line 218
++    :cond_47
++    const-string v3, "\uc74c\uc545\uacfc \uc2dc\ud5d8\uc74c\uc774 \uac19\uc740 \uc21c\uac04\uc5d0 \uacb9\uccd0 \ub4e4\ub838\uc74c"
++
++    aput-object v3, v2, v0
++
++    .line 219
++    new-array v0, v1, [Z
++
++    .line 220
++    new-instance v1, Landroid/app/AlertDialog$Builder;
 +
 +    iget-object v3, p0, Lcom/easd/app/diagnostic/ParkedAudio$Session$1;->this$0:Lcom/easd/app/diagnostic/ParkedAudio$Session;
 +
 +    iget-object v3, v3, Lcom/easd/app/diagnostic/ParkedAudio$Session;->screen:Landroid/app/Activity;
 +
-+    invoke-direct {v2, v3}, Landroid/app/AlertDialog$Builder;-><init>(Landroid/content/Context;)V
++    invoke-direct {v1, v3}, Landroid/app/AlertDialog$Builder;-><init>(Landroid/content/Context;)V
 +
 +    new-instance v3, Ljava/lang/StringBuilder;
 +
@@ -6552,20 +6647,20 @@
 +
 +    move-result-object v3
 +
-+    invoke-virtual {v2, v3}, Landroid/app/AlertDialog$Builder;->setTitle(Ljava/lang/CharSequence;)Landroid/app/AlertDialog$Builder;
++    invoke-virtual {v1, v3}, Landroid/app/AlertDialog$Builder;->setTitle(Ljava/lang/CharSequence;)Landroid/app/AlertDialog$Builder;
 +
-+    move-result-object v2
++    move-result-object v1
 +
 +    new-instance v3, Lcom/easd/app/diagnostic/ParkedAudio$Session$1$2;
 +
 +    invoke-direct {v3, p0, v0}, Lcom/easd/app/diagnostic/ParkedAudio$Session$1$2;-><init>(Lcom/easd/app/diagnostic/ParkedAudio$Session$1;[Z)V
 +
-+    .line 206
-+    invoke-virtual {v2, v1, v0, v3}, Landroid/app/AlertDialog$Builder;->setMultiChoiceItems([Ljava/lang/CharSequence;[ZLandroid/content/DialogInterface$OnMultiChoiceClickListener;)Landroid/app/AlertDialog$Builder;
++    .line 221
++    invoke-virtual {v1, v2, v0, v3}, Landroid/app/AlertDialog$Builder;->setMultiChoiceItems([Ljava/lang/CharSequence;[ZLandroid/content/DialogInterface$OnMultiChoiceClickListener;)Landroid/app/AlertDialog$Builder;
 +
 +    move-result-object v1
 +
-+    .line 210
++    .line 225
 +    const-string v2, "\ub2eb\uae30"
 +
 +    const/4 v3, 0x0
@@ -6578,27 +6673,27 @@
 +
 +    invoke-direct {v2, p0, v0}, Lcom/easd/app/diagnostic/ParkedAudio$Session$1$1;-><init>(Lcom/easd/app/diagnostic/ParkedAudio$Session$1;[Z)V
 +
-+    .line 211
++    .line 226
 +    const-string v0, "\uacb0\uacfc \uc800\uc7a5"
 +
 +    invoke-virtual {v1, v0, v2}, Landroid/app/AlertDialog$Builder;->setPositiveButton(Ljava/lang/CharSequence;Landroid/content/DialogInterface$OnClickListener;)Landroid/app/AlertDialog$Builder;
 +
 +    move-result-object v0
 +
-+    .line 227
++    .line 248
 +    invoke-virtual {v0}, Landroid/app/AlertDialog$Builder;->show()Landroid/app/AlertDialog;
 +
-+    .line 228
++    .line 249
 +    return-void
 +
-+    .line 201
-+    :cond_6a
-+    :goto_6a
++    .line 211
++    :cond_8e
++    :goto_8e
 +    return-void
 +.end method
 --- /dev/null
 +++ b/com/easd/app/diagnostic/ParkedAudio$Session.smali
-@@ -0,0 +1,1530 @@
+@@ -0,0 +1,1611 @@
 +.class final Lcom/easd/app/diagnostic/ParkedAudio$Session;
 +.super Ljava/lang/Object;
 +.source "ParkedAudio.java"
@@ -6620,6 +6715,8 @@
 +
 +# instance fields
 +.field accepted:I
++
++.field final acceptedByStage:[I
 +
 +.field volatile armed:Z
 +
@@ -6646,7 +6743,7 @@
 +.method constructor <init>(Landroid/app/Activity;Ljava/io/File;)V
 +    .registers 6
 +
-+    .line 74
++    .line 75
 +    invoke-direct {p0}, Ljava/lang/Object;-><init>()V
 +
 +    .line 67
@@ -6661,13 +6758,22 @@
 +
 +    iput-object v0, p0, Lcom/easd/app/diagnostic/ParkedAudio$Session;->cancelReason:Ljava/lang/String;
 +
-+    .line 75
-+    iput-object p1, p0, Lcom/easd/app/diagnostic/ParkedAudio$Session;->screen:Landroid/app/Activity;
++    .line 74
++    sget-object v0, Lcom/easd/app/diagnostic/TrialData;->TONE_LEVELS_DBFS:[I
++
++    array-length v0, v0
++
++    new-array v0, v0, [I
++
++    iput-object v0, p0, Lcom/easd/app/diagnostic/ParkedAudio$Session;->acceptedByStage:[I
 +
 +    .line 76
-+    iput-object p2, p0, Lcom/easd/app/diagnostic/ParkedAudio$Session;->usb:Ljava/io/File;
++    iput-object p1, p0, Lcom/easd/app/diagnostic/ParkedAudio$Session;->screen:Landroid/app/Activity;
 +
 +    .line 77
++    iput-object p2, p0, Lcom/easd/app/diagnostic/ParkedAudio$Session;->usb:Ljava/io/File;
++
++    .line 78
 +    new-instance p1, Ljava/io/File;
 +
 +    new-instance v0, Ljava/io/File;
@@ -6686,7 +6792,7 @@
 +
 +    move-result-object p2
 +
-+    .line 78
++    .line 79
 +    invoke-static {}, Ljava/lang/System;->currentTimeMillis()J
 +
 +    move-result-wide v1
@@ -6709,7 +6815,7 @@
 +
 +    iput-object p1, p0, Lcom/easd/app/diagnostic/ParkedAudio$Session;->report:Ljava/io/File;
 +
-+    .line 79
++    .line 80
 +    return-void
 +.end method
 +
@@ -6735,7 +6841,7 @@
 +        }
 +    .end annotation
 +
-+    .line 181
++    .line 191
 +    iget-object v0, p0, Lcom/easd/app/diagnostic/ParkedAudio$Session;->cancelReason:Ljava/lang/String;
 +
 +    invoke-virtual {v0}, Ljava/lang/String;->isEmpty()Z
@@ -6744,7 +6850,7 @@
 +
 +    if-eqz v0, :cond_18
 +
-+    .line 182
++    .line 192
 +    const/4 v0, 0x0
 +
 +    invoke-virtual {p0, v0}, Lcom/easd/app/diagnostic/ParkedAudio$Session;->parked(Z)Z
@@ -6753,10 +6859,10 @@
 +
 +    if-eqz v0, :cond_10
 +
-+    .line 183
++    .line 193
 +    return-void
 +
-+    .line 182
++    .line 192
 +    :cond_10
 +    new-instance v0, Ljava/io/IOException;
 +
@@ -6766,7 +6872,7 @@
 +
 +    throw v0
 +
-+    .line 181
++    .line 191
 +    :cond_18
 +    new-instance v0, Ljava/io/IOException;
 +
@@ -6785,20 +6891,20 @@
 +        }
 +    .end annotation
 +
-+    .line 186
++    .line 196
 +    invoke-direct {p0}, Lcom/easd/app/diagnostic/ParkedAudio$Session;->checkParking()V
 +
-+    .line 187
++    .line 197
 +    invoke-static {}, Lcom/easd/app/audio/TmEffectBus;->healthy()Z
 +
 +    move-result v0
 +
 +    if-eqz v0, :cond_a
 +
-+    .line 188
++    .line 198
 +    return-void
 +
-+    .line 187
++    .line 197
 +    :cond_a
 +    new-instance v0, Ljava/io/IOException;
 +
@@ -6812,17 +6918,17 @@
 +.end method
 +
 +.method private play(Ljava/lang/String;)Ljava/lang/String;
-+    .registers 12
++    .registers 14
 +    .annotation system Ldalvik/annotation/Throws;
 +        value = {
 +            Ljava/io/IOException;
 +        }
 +    .end annotation
 +
-+    .line 133
++    .line 138
 +    invoke-direct {p0}, Lcom/easd/app/diagnostic/ParkedAudio$Session;->checkParking()V
 +
-+    .line 134
++    .line 139
 +    iget-object v0, p0, Lcom/easd/app/diagnostic/ParkedAudio$Session;->screen:Landroid/app/Activity;
 +
 +    invoke-virtual {v0}, Landroid/app/Activity;->getApplicationContext()Landroid/content/Context;
@@ -6833,7 +6939,7 @@
 +
 +    move-result-object v0
 +
-+    .line 135
++    .line 140
 +    iget-object v1, p0, Lcom/easd/app/diagnostic/ParkedAudio$Session;->notes:Ljava/lang/StringBuilder;
 +
 +    const-string v2, "lease="
@@ -6864,19 +6970,19 @@
 +
 +    invoke-virtual {v1, v2}, Ljava/lang/StringBuilder;->append(C)Ljava/lang/StringBuilder;
 +
-+    .line 136
++    .line 141
 +    invoke-virtual {v0}, Ljava/lang/String;->isEmpty()Z
 +
 +    move-result v1
 +
-+    if-eqz v1, :cond_153
++    if-eqz v1, :cond_162
 +
-+    .line 140
++    .line 145
 +    const/4 v0, 0x1
 +
 +    iput-boolean v0, p0, Lcom/easd/app/diagnostic/ParkedAudio$Session;->routeOpened:Z
 +
-+    .line 141
++    .line 146
 +    iget-object v1, p0, Lcom/easd/app/diagnostic/ParkedAudio$Session;->notes:Ljava/lang/StringBuilder;
 +
 +    invoke-static {}, Lcom/easd/app/audio/TmEffectBus;->status()Ljava/lang/String;
@@ -6889,14 +6995,14 @@
 +
 +    invoke-virtual {v1, v2}, Ljava/lang/StringBuilder;->append(C)Ljava/lang/StringBuilder;
 +
-+    .line 142
++    .line 147
 +    const-string v1, "tm_mono"
 +
 +    invoke-virtual {v1, p1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
 +
 +    move-result p1
 +
-+    .line 143
++    .line 148
 +    if-eqz p1, :cond_4b
 +
 +    const/16 v1, 0x5622
@@ -6922,7 +7028,7 @@
 +    :cond_56
 +    const/4 v9, 0x2
 +
-+    .line 144
++    .line 149
 +    :goto_57
 +    if-eqz p1, :cond_5c
 +
@@ -6937,19 +7043,19 @@
 +
 +    const/16 v5, 0xc
 +
-+    .line 145
++    .line 150
 +    :goto_60
 +    invoke-static {v4, v5, v1}, Landroid/media/AudioTrack;->getMinBufferSize(III)I
 +
 +    move-result v7
 +
-+    .line 146
-+    if-lez v7, :cond_134
++    .line 151
++    if-lez v7, :cond_143
 +
-+    .line 147
++    .line 152
 +    invoke-direct {p0}, Lcom/easd/app/diagnostic/ParkedAudio$Session;->checkRoute()V
 +
-+    .line 148
++    .line 153
 +    new-instance v2, Landroid/media/AudioTrack;
 +
 +    const/4 v6, 0x2
@@ -6962,89 +7068,109 @@
 +
 +    iput-object v2, p0, Lcom/easd/app/diagnostic/ParkedAudio$Session;->track:Landroid/media/AudioTrack;
 +
-+    .line 149
++    .line 154
 +    iget-object p1, p0, Lcom/easd/app/diagnostic/ParkedAudio$Session;->track:Landroid/media/AudioTrack;
 +
 +    invoke-virtual {p1}, Landroid/media/AudioTrack;->getState()I
 +
 +    move-result p1
 +
-+    if-ne p1, v0, :cond_12c
++    if-ne p1, v0, :cond_13b
 +
-+    .line 150
++    .line 155
 +    iget-object p1, p0, Lcom/easd/app/diagnostic/ParkedAudio$Session;->track:Landroid/media/AudioTrack;
 +
 +    invoke-virtual {p1}, Landroid/media/AudioTrack;->play()V
 +
-+    .line 151
++    .line 156
 +    div-int/lit8 p1, v4, 0x64
 +
-+    .line 152
++    .line 157
 +    mul-int v0, p1, v9
 +
 +    new-array v0, v0, [S
 +
-+    .line 153
-+    const/4 v1, 0x0
-+
-+    const/4 v2, 0x0
-+
-+    :goto_89
-+    mul-int/lit8 v3, v4, 0x3
-+
-+    if-ge v2, v3, :cond_d3
-+
-+    .line 154
-+    invoke-direct {p0}, Lcom/easd/app/diagnostic/ParkedAudio$Session;->checkRoute()V
-+
-+    .line 155
-+    sub-int/2addr v3, v2
-+
-+    invoke-static {p1, v3}, Ljava/lang/Math;->min(II)I
-+
-+    move-result v3
-+
-+    .line 156
-+    invoke-static {v0, v2, v3, v4, v9}, Lcom/easd/app/diagnostic/TrialData;->fillTone([SIIII)V
-+
-+    .line 157
-+    mul-int v5, v3, v9
-+
 +    .line 158
-+    iget v6, p0, Lcom/easd/app/diagnostic/ParkedAudio$Session;->requested:I
++    iget-object v1, p0, Lcom/easd/app/diagnostic/ParkedAudio$Session;->acceptedByStage:[I
 +
-+    add-int/2addr v6, v5
++    array-length v1, v1
 +
-+    iput v6, p0, Lcom/easd/app/diagnostic/ParkedAudio$Session;->requested:I
++    mul-int v1, v1, v4
 +
 +    .line 159
-+    iget-object v6, p0, Lcom/easd/app/diagnostic/ParkedAudio$Session;->track:Landroid/media/AudioTrack;
++    const/4 v2, 0x0
 +
-+    invoke-virtual {v6, v0, v1, v5}, Landroid/media/AudioTrack;->write([SII)I
++    const/4 v3, 0x0
++
++    :goto_8e
++    if-ge v3, v1, :cond_e2
++
++    .line 160
++    invoke-direct {p0}, Lcom/easd/app/diagnostic/ParkedAudio$Session;->checkRoute()V
++
++    .line 161
++    div-int v5, v3, v4
++
++    .line 162
++    rem-int v6, v3, v4
++
++    sub-int v6, v4, v6
++
++    invoke-static {p1, v6}, Ljava/lang/Math;->min(II)I
 +
 +    move-result v6
 +
-+    .line 160
-+    if-lez v6, :cond_ac
-+
-+    iget v7, p0, Lcom/easd/app/diagnostic/ParkedAudio$Session;->accepted:I
-+
-+    add-int/2addr v7, v6
-+
-+    iput v7, p0, Lcom/easd/app/diagnostic/ParkedAudio$Session;->accepted:I
-+
-+    .line 161
-+    :cond_ac
-+    if-ne v6, v5, :cond_b0
-+
-+    .line 162
-+    add-int/2addr v2, v3
-+
 +    .line 163
-+    goto :goto_89
++    invoke-static {v0, v3, v6, v4, v9}, Lcom/easd/app/diagnostic/TrialData;->fillTone([SIIII)V
 +
-+    .line 161
-+    :cond_b0
++    .line 164
++    mul-int v7, v6, v9
++
++    .line 165
++    iget v8, p0, Lcom/easd/app/diagnostic/ParkedAudio$Session;->requested:I
++
++    add-int/2addr v8, v7
++
++    iput v8, p0, Lcom/easd/app/diagnostic/ParkedAudio$Session;->requested:I
++
++    .line 166
++    iget-object v8, p0, Lcom/easd/app/diagnostic/ParkedAudio$Session;->track:Landroid/media/AudioTrack;
++
++    invoke-virtual {v8, v0, v2, v7}, Landroid/media/AudioTrack;->write([SII)I
++
++    move-result v8
++
++    .line 167
++    if-lez v8, :cond_bb
++
++    .line 168
++    iget v10, p0, Lcom/easd/app/diagnostic/ParkedAudio$Session;->accepted:I
++
++    add-int/2addr v10, v8
++
++    iput v10, p0, Lcom/easd/app/diagnostic/ParkedAudio$Session;->accepted:I
++
++    .line 169
++    iget-object v10, p0, Lcom/easd/app/diagnostic/ParkedAudio$Session;->acceptedByStage:[I
++
++    aget v11, v10, v5
++
++    add-int/2addr v11, v8
++
++    aput v11, v10, v5
++
++    .line 171
++    :cond_bb
++    if-ne v8, v7, :cond_bf
++
++    .line 172
++    add-int/2addr v3, v6
++
++    .line 173
++    goto :goto_8e
++
++    .line 171
++    :cond_bf
 +    new-instance p1, Ljava/io/IOException;
 +
 +    new-instance v0, Ljava/lang/StringBuilder;
@@ -7057,7 +7183,7 @@
 +
 +    move-result-object v0
 +
-+    invoke-virtual {v0, v6}, Ljava/lang/StringBuilder;->append(I)Ljava/lang/StringBuilder;
++    invoke-virtual {v0, v8}, Ljava/lang/StringBuilder;->append(I)Ljava/lang/StringBuilder;
 +
 +    move-result-object v0
 +
@@ -7067,7 +7193,7 @@
 +
 +    move-result-object v0
 +
-+    invoke-virtual {v0, v5}, Ljava/lang/StringBuilder;->append(I)Ljava/lang/StringBuilder;
++    invoke-virtual {v0, v7}, Ljava/lang/StringBuilder;->append(I)Ljava/lang/StringBuilder;
 +
 +    move-result-object v0
 +
@@ -7079,28 +7205,28 @@
 +
 +    throw p1
 +
-+    .line 164
-+    :cond_d3
++    .line 174
++    :cond_e2
 +    invoke-static {}, Ljava/lang/System;->nanoTime()J
 +
-+    move-result-wide v0
++    move-result-wide v2
 +
-+    .line 165
-+    :goto_d7
++    .line 175
++    :goto_e6
 +    iget-object p1, p0, Lcom/easd/app/diagnostic/ParkedAudio$Session;->track:Landroid/media/AudioTrack;
 +
 +    invoke-virtual {p1}, Landroid/media/AudioTrack;->getPlaybackHeadPosition()I
 +
 +    move-result p1
 +
-+    if-ge p1, v3, :cond_10a
++    if-ge p1, v1, :cond_119
 +
-+    .line 166
++    .line 176
 +    invoke-static {}, Ljava/lang/System;->nanoTime()J
 +
 +    move-result-wide v4
 +
-+    sub-long/2addr v4, v0
++    sub-long/2addr v4, v2
 +
 +    sget-object p1, Ljava/util/concurrent/TimeUnit;->MILLISECONDS:Ljava/util/concurrent/TimeUnit;
 +
@@ -7112,36 +7238,36 @@
 +
 +    cmp-long p1, v4, v6
 +
-+    if-gez p1, :cond_10a
++    if-gez p1, :cond_119
 +
-+    .line 167
++    .line 177
 +    invoke-direct {p0}, Lcom/easd/app/diagnostic/ParkedAudio$Session;->checkRoute()V
 +
-+    .line 168
++    .line 178
 +    const-wide/16 v4, 0x14
 +
-+    :try_start_f5
++    :try_start_104
 +    invoke-static {v4, v5}, Ljava/lang/Thread;->sleep(J)V
-+    :try_end_f8
-+    .catch Ljava/lang/InterruptedException; {:try_start_f5 .. :try_end_f8} :catch_f9
++    :try_end_107
++    .catch Ljava/lang/InterruptedException; {:try_start_104 .. :try_end_107} :catch_108
 +
-+    .line 172
-+    goto :goto_d7
++    .line 182
++    goto :goto_e6
 +
-+    .line 169
-+    :catch_f9
++    .line 179
++    :catch_108
 +    move-exception v0
 +
 +    move-object p1, v0
 +
-+    .line 170
++    .line 180
 +    invoke-static {}, Ljava/lang/Thread;->currentThread()Ljava/lang/Thread;
 +
 +    move-result-object v0
 +
 +    invoke-virtual {v0}, Ljava/lang/Thread;->interrupt()V
 +
-+    .line 171
++    .line 181
 +    new-instance v0, Ljava/io/IOException;
 +
 +    const-string v1, "\uc2dc\ud5d8 \uc911\ub2e8"
@@ -7150,20 +7276,23 @@
 +
 +    throw v0
 +
-+    .line 174
-+    :cond_10a
++    .line 184
++    :cond_119
 +    iget-object p1, p0, Lcom/easd/app/diagnostic/ParkedAudio$Session;->track:Landroid/media/AudioTrack;
 +
 +    invoke-virtual {p1}, Landroid/media/AudioTrack;->getPlaybackHeadPosition()I
 +
 +    move-result p1
 +
-+    .line 175
++    .line 185
++    invoke-direct {p0}, Lcom/easd/app/diagnostic/ParkedAudio$Session;->checkRoute()V
++
++    .line 186
 +    iget-object v0, p0, Lcom/easd/app/diagnostic/ParkedAudio$Session;->notes:Ljava/lang/StringBuilder;
 +
-+    const-string v1, "playback_frames="
++    const-string v2, "playback_frames="
 +
-+    invoke-virtual {v0, v1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
++    invoke-virtual {v0, v2}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
 +
 +    move-result-object v0
 +
@@ -7171,28 +7300,25 @@
 +
 +    move-result-object v0
 +
-+    const-string v1, " source_check=15\n"
++    const-string v2, " source_check=15\n"
 +
-+    invoke-virtual {v0, v1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
++    invoke-virtual {v0, v2}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
 +
-+    .line 176
-+    invoke-direct {p0}, Lcom/easd/app/diagnostic/ParkedAudio$Session;->checkRoute()V
-+
-+    .line 177
-+    if-lt p1, v3, :cond_129
++    .line 187
++    if-lt p1, v1, :cond_138
 +
 +    const-string p1, "Android PCM \uc7ac\uc0dd \uc644\ub8cc"
 +
-+    goto :goto_12b
++    goto :goto_13a
 +
-+    :cond_129
++    :cond_138
 +    const-string p1, "Android PCM \uc7ac\uc0dd \uc704\uce58\uac00 \ub05d\uae4c\uc9c0 \uc9c4\ud589\ub418\uc9c0 \uc54a\uc74c"
 +
-+    :goto_12b
++    :goto_13a
 +    return-object p1
 +
-+    .line 149
-+    :cond_12c
++    .line 154
++    :cond_13b
 +    new-instance p1, Ljava/io/IOException;
 +
 +    const-string v0, "AudioTrack \ucd08\uae30\ud654 \uc2e4\ud328"
@@ -7201,8 +7327,8 @@
 +
 +    throw p1
 +
-+    .line 146
-+    :cond_134
++    .line 151
++    :cond_143
 +    new-instance p1, Ljava/io/IOException;
 +
 +    new-instance v0, Ljava/lang/StringBuilder;
@@ -7233,8 +7359,8 @@
 +
 +    throw p1
 +
-+    .line 137
-+    :cond_153
++    .line 142
++    :cond_162
 +    iget-object p1, p0, Lcom/easd/app/diagnostic/ParkedAudio$Session;->notes:Ljava/lang/StringBuilder;
 +
 +    invoke-static {}, Lcom/easd/app/audio/TmEffectBus;->report()Ljava/lang/String;
@@ -7243,18 +7369,18 @@
 +
 +    invoke-virtual {p1, v1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
 +
-+    .line 138
++    .line 143
 +    new-instance p1, Ljava/io/IOException;
 +
 +    invoke-direct {p1, v0}, Ljava/io/IOException;-><init>(Ljava/lang/String;)V
 +
-+    goto :goto_163
++    goto :goto_172
 +
-+    :goto_162
++    :goto_171
 +    throw p1
 +
-+    :goto_163
-+    goto :goto_162
++    :goto_172
++    goto :goto_171
 +.end method
 +
 +.method private profile()Ljava/lang/String;
@@ -7265,7 +7391,7 @@
 +        }
 +    .end annotation
 +
-+    .line 124
++    .line 129
 +    new-instance v0, Ljava/io/File;
 +
 +    iget-object v1, p0, Lcom/easd/app/diagnostic/ParkedAudio$Session;->usb:Ljava/io/File;
@@ -7274,7 +7400,7 @@
 +
 +    invoke-direct {v0, v1, v2}, Ljava/io/File;-><init>(Ljava/io/File;Ljava/lang/String;)V
 +
-+    .line 125
++    .line 130
 +    invoke-virtual {v0}, Ljava/io/File;->exists()Z
 +
 +    move-result v1
@@ -7285,7 +7411,7 @@
 +
 +    return-object v0
 +
-+    .line 126
++    .line 131
 +    :cond_12
 +    invoke-virtual {v0}, Ljava/io/File;->length()J
 +
@@ -7297,7 +7423,7 @@
 +
 +    if-gtz v5, :cond_3a
 +
-+    .line 127
++    .line 132
 +    new-instance v1, Ljava/io/InputStreamReader;
 +
 +    new-instance v2, Ljava/io/FileInputStream;
@@ -7308,7 +7434,7 @@
 +
 +    invoke-direct {v1, v2, v0}, Ljava/io/InputStreamReader;-><init>(Ljava/io/InputStream;Ljava/nio/charset/Charset;)V
 +
-+    .line 128
++    .line 133
 +    :try_start_28
 +    invoke-static {v1}, Lcom/easd/app/diagnostic/TrialData;->readProfile(Ljava/io/Reader;)Ljava/lang/String;
 +
@@ -7316,13 +7442,13 @@
 +    :try_end_2c
 +    .catchall {:try_start_28 .. :try_end_2c} :catchall_30
 +
-+    .line 129
++    .line 134
 +    invoke-virtual {v1}, Ljava/io/Reader;->close()V
 +
-+    .line 128
++    .line 133
 +    return-object v0
 +
-+    .line 127
++    .line 132
 +    :catchall_30
 +    move-exception v0
 +
@@ -7341,7 +7467,7 @@
 +    :goto_39
 +    throw v0
 +
-+    .line 126
++    .line 131
 +    :cond_3a
 +    new-instance v0, Ljava/io/IOException;
 +
@@ -7360,14 +7486,14 @@
 +        }
 +    .end annotation
 +
-+    .line 191
++    .line 201
 +    iget-object v0, p0, Lcom/easd/app/diagnostic/ParkedAudio$Session;->report:Ljava/io/File;
 +
 +    invoke-virtual {v0}, Ljava/io/File;->getParentFile()Ljava/io/File;
 +
 +    move-result-object v0
 +
-+    .line 192
++    .line 202
 +    invoke-virtual {v0}, Ljava/io/File;->isDirectory()Z
 +
 +    move-result v1
@@ -7391,7 +7517,7 @@
 +
 +    throw p1
 +
-+    .line 193
++    .line 203
 +    :cond_1b
 +    :goto_1b
 +    new-instance v0, Ljava/io/OutputStreamWriter;
@@ -7406,19 +7532,19 @@
 +
 +    invoke-direct {v0, v1, p2}, Ljava/io/OutputStreamWriter;-><init>(Ljava/io/OutputStream;Ljava/nio/charset/Charset;)V
 +
-+    .line 194
++    .line 204
 +    :try_start_29
 +    invoke-virtual {v0, p1}, Ljava/io/Writer;->write(Ljava/lang/String;)V
 +    :try_end_2c
 +    .catchall {:try_start_29 .. :try_end_2c} :catchall_30
 +
-+    .line 195
++    .line 205
 +    invoke-virtual {v0}, Ljava/io/Writer;->close()V
 +
-+    .line 196
++    .line 206
 +    return-void
 +
-+    .line 193
++    .line 203
 +    :catchall_30
 +    move-exception p1
 +
@@ -7441,7 +7567,7 @@
 +.method private showResult(Ljava/lang/String;)V
 +    .registers 4
 +
-+    .line 199
++    .line 209
 +    iget-object v0, p0, Lcom/easd/app/diagnostic/ParkedAudio$Session;->screen:Landroid/app/Activity;
 +
 +    new-instance v1, Lcom/easd/app/diagnostic/ParkedAudio$Session$1;
@@ -7450,7 +7576,7 @@
 +
 +    invoke-virtual {v0, v1}, Landroid/app/Activity;->runOnUiThread(Ljava/lang/Runnable;)V
 +
-+    .line 230
++    .line 251
 +    return-void
 +.end method
 +
@@ -7459,15 +7585,15 @@
 +.method parked(Z)Z
 +    .registers 8
 +
-+    .line 82
++    .line 83
 +    iget-object v0, p0, Lcom/easd/app/diagnostic/ParkedAudio$Session;->observation:Lcom/easd/app/diagnostic/ParkedAudio$Observation;
 +
-+    .line 83
++    .line 84
 +    invoke-static {}, Ljava/lang/System;->nanoTime()J
 +
 +    move-result-wide v1
 +
-+    .line 84
++    .line 85
 +    if-eqz v0, :cond_24
 +
 +    iget-wide v3, v0, Lcom/easd/app/diagnostic/ParkedAudio$Observation;->time:J
@@ -7491,7 +7617,7 @@
 +
 +    sub-long/2addr v1, v3
 +
-+    .line 85
++    .line 86
 +    # getter for: Lcom/easd/app/diagnostic/ParkedAudio;->MIN_PARKED_TIME:J
 +    invoke-static {}, Lcom/easd/app/diagnostic/ParkedAudio;->access$100()J
 +
@@ -7509,7 +7635,7 @@
 +    :cond_24
 +    const/4 p1, 0x0
 +
-+    .line 84
++    .line 85
 +    :goto_25
 +    return p1
 +.end method
@@ -7517,7 +7643,7 @@
 +.method public run()V
 +    .registers 11
 +
-+    .line 91
++    .line 92
 +    const/16 v0, 0xa
 +
 +    :try_start_2
@@ -7525,7 +7651,7 @@
 +
 +    move-result-object v1
 +
-+    .line 92
++    .line 93
 +    iget-object v2, p0, Lcom/easd/app/diagnostic/ParkedAudio$Session;->notes:Ljava/lang/StringBuilder;
 +
 +    const-string v3, "profile="
@@ -7542,12 +7668,12 @@
 +
 +    invoke-virtual {v2, v3}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
 +
-+    .line 93
++    .line 94
 +    invoke-static {}, Ljava/lang/System;->nanoTime()J
 +
 +    move-result-wide v2
 +
-+    .line 94
++    .line 95
 +    :goto_1b
 +    iget-object v4, p0, Lcom/easd/app/diagnostic/ParkedAudio$Session;->cancelReason:Ljava/lang/String;
 +
@@ -7565,7 +7691,7 @@
 +
 +    if-nez v4, :cond_41
 +
-+    .line 95
++    .line 96
 +    invoke-static {}, Ljava/lang/System;->nanoTime()J
 +
 +    move-result-wide v6
@@ -7590,7 +7716,7 @@
 +
 +    goto :goto_1b
 +
-+    .line 96
++    .line 97
 +    :cond_41
 +    iget-object v2, p0, Lcom/easd/app/diagnostic/ParkedAudio$Session;->cancelReason:Ljava/lang/String;
 +
@@ -7600,17 +7726,17 @@
 +
 +    if-eqz v2, :cond_92
 +
-+    .line 97
++    .line 98
 +    invoke-virtual {p0, v5}, Lcom/easd/app/diagnostic/ParkedAudio$Session;->parked(Z)Z
 +
 +    move-result v2
 +
 +    if-eqz v2, :cond_8a
 +
-+    .line 98
++    .line 99
 +    iput-boolean v5, p0, Lcom/easd/app/diagnostic/ParkedAudio$Session;->armed:Z
 +
-+    .line 99
++    .line 100
 +    invoke-direct {p0, v1}, Lcom/easd/app/diagnostic/ParkedAudio$Session;->play(Ljava/lang/String;)Ljava/lang/String;
 +
 +    move-result-object v1
@@ -7619,7 +7745,7 @@
 +    .catch Ljava/lang/LinkageError; {:try_start_2 .. :try_end_55} :catch_9d
 +    .catchall {:try_start_2 .. :try_end_55} :catchall_9a
 +
-+    .line 104
++    .line 105
 +    :try_start_55
 +    iget-object v2, p0, Lcom/easd/app/diagnostic/ParkedAudio$Session;->track:Landroid/media/AudioTrack;
 +
@@ -7632,7 +7758,7 @@
 +    .catch Ljava/lang/RuntimeException; {:try_start_55 .. :try_end_5e} :catch_65
 +    .catchall {:try_start_55 .. :try_end_5e} :catchall_63
 +
-+    .line 108
++    .line 109
 +    :cond_5e
 +    iget-boolean v2, p0, Lcom/easd/app/diagnostic/ParkedAudio$Session;->routeOpened:Z
 +
@@ -7646,11 +7772,11 @@
 +
 +    goto :goto_82
 +
-+    .line 105
++    .line 106
 +    :catch_65
 +    move-exception v2
 +
-+    .line 106
++    .line 107
 +    :try_start_66
 +    iget-object v3, p0, Lcom/easd/app/diagnostic/ParkedAudio$Session;->notes:Ljava/lang/StringBuilder;
 +
@@ -7676,7 +7802,7 @@
 +    :try_end_7d
 +    .catchall {:try_start_66 .. :try_end_7d} :catchall_63
 +
-+    .line 108
++    .line 109
 +    iget-boolean v2, p0, Lcom/easd/app/diagnostic/ParkedAudio$Session;->routeOpened:Z
 +
 +    if-eqz v2, :cond_e4
@@ -7690,11 +7816,11 @@
 +
 +    invoke-static {}, Lcom/easd/app/audio/TmEffectBus;->close()V
 +
-+    .line 109
++    .line 110
 +    :cond_89
 +    throw v0
 +
-+    .line 97
++    .line 98
 +    :cond_8a
 +    :try_start_8a
 +    new-instance v1, Ljava/io/IOException;
@@ -7705,7 +7831,7 @@
 +
 +    throw v1
 +
-+    .line 96
++    .line 97
 +    :cond_92
 +    new-instance v1, Ljava/io/IOException;
 +
@@ -7719,13 +7845,13 @@
 +    .catch Ljava/lang/LinkageError; {:try_start_8a .. :try_end_9a} :catch_9d
 +    .catchall {:try_start_8a .. :try_end_9a} :catchall_9a
 +
-+    .line 103
++    .line 104
 +    :catchall_9a
 +    move-exception v1
 +
-+    goto/16 :goto_173
++    goto/16 :goto_19d
 +
-+    .line 100
++    .line 101
 +    :catch_9d
 +    move-exception v1
 +
@@ -7734,7 +7860,7 @@
 +    :catch_9f
 +    move-exception v1
 +
-+    .line 101
++    .line 102
 +    :goto_a0
 +    :try_start_a0
 +    invoke-virtual {v1}, Ljava/lang/Throwable;->getMessage()Ljava/lang/String;
@@ -7760,7 +7886,7 @@
 +    :try_end_b3
 +    .catchall {:try_start_a0 .. :try_end_b3} :catchall_9a
 +
-+    .line 104
++    .line 105
 +    :goto_b3
 +    :try_start_b3
 +    iget-object v2, p0, Lcom/easd/app/diagnostic/ParkedAudio$Session;->track:Landroid/media/AudioTrack;
@@ -7774,7 +7900,7 @@
 +    .catch Ljava/lang/RuntimeException; {:try_start_b3 .. :try_end_bc} :catch_c7
 +    .catchall {:try_start_b3 .. :try_end_bc} :catchall_c4
 +
-+    .line 108
++    .line 109
 +    :cond_bc
 +    iget-boolean v2, p0, Lcom/easd/app/diagnostic/ParkedAudio$Session;->routeOpened:Z
 +
@@ -7788,13 +7914,13 @@
 +    :catchall_c4
 +    move-exception v0
 +
-+    goto/16 :goto_16b
++    goto/16 :goto_195
 +
-+    .line 105
++    .line 106
 +    :catch_c7
 +    move-exception v2
 +
-+    .line 106
++    .line 107
 +    :try_start_c8
 +    iget-object v3, p0, Lcom/easd/app/diagnostic/ParkedAudio$Session;->notes:Ljava/lang/StringBuilder;
 +
@@ -7820,19 +7946,19 @@
 +    :try_end_df
 +    .catchall {:try_start_c8 .. :try_end_df} :catchall_c4
 +
-+    .line 108
++    .line 109
 +    iget-boolean v2, p0, Lcom/easd/app/diagnostic/ParkedAudio$Session;->routeOpened:Z
 +
 +    if-eqz v2, :cond_e4
 +
 +    goto :goto_c0
 +
-+    .line 110
++    .line 111
 +    :cond_e4
 +    :goto_e4
 +    nop
 +
-+    .line 112
++    .line 113
 +    const/4 v2, 0x0
 +
 +    :try_start_e6
@@ -7862,7 +7988,7 @@
 +
 +    iget v4, p0, Lcom/easd/app/diagnostic/ParkedAudio$Session;->accepted:I
 +
-+    .line 113
++    .line 114
 +    invoke-virtual {v3, v4}, Ljava/lang/StringBuilder;->append(I)Ljava/lang/StringBuilder;
 +
 +    move-result-object v3
@@ -7881,24 +8007,76 @@
 +
 +    invoke-virtual {v3, v0}, Ljava/lang/StringBuilder;->append(C)Ljava/lang/StringBuilder;
 +
-+    .line 114
++    .line 115
++    const/4 v3, 0x0
++
++    const/4 v4, 0x0
++
++    :goto_115
++    iget-object v5, p0, Lcom/easd/app/diagnostic/ParkedAudio$Session;->acceptedByStage:[I
++
++    array-length v5, v5
++
++    if-ge v4, v5, :cond_13e
++
++    .line 116
++    iget-object v5, p0, Lcom/easd/app/diagnostic/ParkedAudio$Session;->notes:Ljava/lang/StringBuilder;
++
++    const-string v6, "stage_dbfs="
++
++    invoke-virtual {v5, v6}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
++
++    move-result-object v5
++
++    sget-object v6, Lcom/easd/app/diagnostic/TrialData;->TONE_LEVELS_DBFS:[I
++
++    aget v6, v6, v4
++
++    invoke-virtual {v5, v6}, Ljava/lang/StringBuilder;->append(I)Ljava/lang/StringBuilder;
++
++    move-result-object v5
++
++    const-string v6, " pcm_accepted="
++
++    .line 117
++    invoke-virtual {v5, v6}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
++
++    move-result-object v5
++
++    iget-object v6, p0, Lcom/easd/app/diagnostic/ParkedAudio$Session;->acceptedByStage:[I
++
++    aget v6, v6, v4
++
++    invoke-virtual {v5, v6}, Ljava/lang/StringBuilder;->append(I)Ljava/lang/StringBuilder;
++
++    move-result-object v5
++
++    invoke-virtual {v5, v0}, Ljava/lang/StringBuilder;->append(C)Ljava/lang/StringBuilder;
++
++    .line 115
++    add-int/lit8 v4, v4, 0x1
++
++    goto :goto_115
++
++    .line 119
++    :cond_13e
 +    new-instance v0, Ljava/lang/StringBuilder;
 +
 +    invoke-direct {v0}, Ljava/lang/StringBuilder;-><init>()V
 +
-+    iget-object v3, p0, Lcom/easd/app/diagnostic/ParkedAudio$Session;->notes:Ljava/lang/StringBuilder;
++    iget-object v4, p0, Lcom/easd/app/diagnostic/ParkedAudio$Session;->notes:Ljava/lang/StringBuilder;
 +
-+    invoke-virtual {v3}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
++    invoke-virtual {v4}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
 +
-+    move-result-object v3
++    move-result-object v4
 +
-+    invoke-virtual {v0, v3}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
++    invoke-virtual {v0, v4}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
 +
 +    move-result-object v0
 +
-+    const-string v3, "heard_music=unknown heard_tone=unknown\n"
++    const-string v4, "hearing_result=unrecorded\n"
 +
-+    invoke-virtual {v0, v3}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
++    invoke-virtual {v0, v4}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
 +
 +    move-result-object v0
 +
@@ -7906,46 +8084,44 @@
 +
 +    move-result-object v0
 +
-+    const/4 v3, 0x0
-+
 +    invoke-direct {p0, v0, v3}, Lcom/easd/app/diagnostic/ParkedAudio$Session;->save(Ljava/lang/String;Z)V
-+    :try_end_130
-+    .catch Ljava/io/IOException; {:try_start_e6 .. :try_end_130} :catch_13d
-+    .catchall {:try_start_e6 .. :try_end_130} :catchall_13b
++    :try_end_15a
++    .catch Ljava/io/IOException; {:try_start_e6 .. :try_end_15a} :catch_167
++    .catchall {:try_start_e6 .. :try_end_15a} :catchall_165
 +
-+    .line 118
++    .line 123
 +    const-class v0, Lcom/easd/app/diagnostic/ParkedAudio;
 +
 +    monitor-enter v0
 +
-+    :try_start_133
++    :try_start_15d
 +    # setter for: Lcom/easd/app/diagnostic/ParkedAudio;->current:Lcom/easd/app/diagnostic/ParkedAudio$Session;
 +    invoke-static {v2}, Lcom/easd/app/diagnostic/ParkedAudio;->access$202(Lcom/easd/app/diagnostic/ParkedAudio$Session;)Lcom/easd/app/diagnostic/ParkedAudio$Session;
 +
 +    monitor-exit v0
 +
-+    goto :goto_158
++    goto :goto_182
 +
-+    :catchall_138
++    :catchall_162
 +    move-exception v1
 +
 +    monitor-exit v0
-+    :try_end_13a
-+    .catchall {:try_start_133 .. :try_end_13a} :catchall_138
++    :try_end_164
++    .catchall {:try_start_15d .. :try_end_164} :catchall_162
 +
 +    throw v1
 +
-+    :catchall_13b
++    :catchall_165
 +    move-exception v0
 +
-+    goto :goto_160
++    goto :goto_18a
 +
-+    .line 115
-+    :catch_13d
++    .line 120
++    :catch_167
 +    move-exception v0
 +
-+    .line 116
-+    :try_start_13e
++    .line 121
++    :try_start_168
 +    new-instance v0, Ljava/lang/StringBuilder;
 +
 +    invoke-direct {v0}, Ljava/lang/StringBuilder;-><init>()V
@@ -7963,118 +8139,118 @@
 +    invoke-virtual {v0}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
 +
 +    move-result-object v1
-+    :try_end_151
-+    .catchall {:try_start_13e .. :try_end_151} :catchall_13b
++    :try_end_17b
++    .catchall {:try_start_168 .. :try_end_17b} :catchall_165
 +
-+    .line 118
++    .line 123
 +    const-class v0, Lcom/easd/app/diagnostic/ParkedAudio;
 +
 +    monitor-enter v0
 +
-+    :try_start_154
++    :try_start_17e
 +    # setter for: Lcom/easd/app/diagnostic/ParkedAudio;->current:Lcom/easd/app/diagnostic/ParkedAudio$Session;
 +    invoke-static {v2}, Lcom/easd/app/diagnostic/ParkedAudio;->access$202(Lcom/easd/app/diagnostic/ParkedAudio$Session;)Lcom/easd/app/diagnostic/ParkedAudio$Session;
 +
 +    monitor-exit v0
-+    :try_end_158
-+    .catchall {:try_start_154 .. :try_end_158} :catchall_15d
++    :try_end_182
++    .catchall {:try_start_17e .. :try_end_182} :catchall_187
 +
-+    .line 119
-+    :goto_158
++    .line 124
++    :goto_182
 +    nop
 +
-+    .line 120
++    .line 125
 +    invoke-direct {p0, v1}, Lcom/easd/app/diagnostic/ParkedAudio$Session;->showResult(Ljava/lang/String;)V
 +
-+    .line 121
++    .line 126
 +    return-void
 +
-+    .line 118
-+    :catchall_15d
++    .line 123
++    :catchall_187
 +    move-exception v1
 +
-+    :try_start_15e
++    :try_start_188
 +    monitor-exit v0
-+    :try_end_15f
-+    .catchall {:try_start_15e .. :try_end_15f} :catchall_15d
++    :try_end_189
++    .catchall {:try_start_188 .. :try_end_189} :catchall_187
 +
 +    throw v1
 +
-+    :goto_160
++    :goto_18a
 +    const-class v1, Lcom/easd/app/diagnostic/ParkedAudio;
 +
 +    monitor-enter v1
 +
-+    :try_start_163
++    :try_start_18d
 +    # setter for: Lcom/easd/app/diagnostic/ParkedAudio;->current:Lcom/easd/app/diagnostic/ParkedAudio$Session;
 +    invoke-static {v2}, Lcom/easd/app/diagnostic/ParkedAudio;->access$202(Lcom/easd/app/diagnostic/ParkedAudio$Session;)Lcom/easd/app/diagnostic/ParkedAudio$Session;
 +
 +    monitor-exit v1
-+    :try_end_167
-+    .catchall {:try_start_163 .. :try_end_167} :catchall_168
++    :try_end_191
++    .catchall {:try_start_18d .. :try_end_191} :catchall_192
 +
-+    .line 119
++    .line 124
 +    throw v0
 +
-+    .line 118
-+    :catchall_168
++    .line 123
++    :catchall_192
 +    move-exception v0
 +
-+    :try_start_169
++    :try_start_193
 +    monitor-exit v1
-+    :try_end_16a
-+    .catchall {:try_start_169 .. :try_end_16a} :catchall_168
++    :try_end_194
++    .catchall {:try_start_193 .. :try_end_194} :catchall_192
 +
 +    throw v0
 +
-+    .line 108
-+    :goto_16b
++    .line 109
++    :goto_195
 +    iget-boolean v1, p0, Lcom/easd/app/diagnostic/ParkedAudio$Session;->routeOpened:Z
 +
-+    if-eqz v1, :cond_172
++    if-eqz v1, :cond_19c
 +
 +    invoke-static {}, Lcom/easd/app/audio/TmEffectBus;->close()V
 +
-+    .line 109
-+    :cond_172
++    .line 110
++    :cond_19c
 +    throw v0
 +
-+    .line 104
-+    :goto_173
-+    :try_start_173
++    .line 105
++    :goto_19d
++    :try_start_19d
 +    iget-object v2, p0, Lcom/easd/app/diagnostic/ParkedAudio$Session;->track:Landroid/media/AudioTrack;
 +
-+    if-eqz v2, :cond_17c
++    if-eqz v2, :cond_1a6
 +
 +    iget-object v2, p0, Lcom/easd/app/diagnostic/ParkedAudio$Session;->track:Landroid/media/AudioTrack;
 +
 +    invoke-virtual {v2}, Landroid/media/AudioTrack;->release()V
-+    :try_end_17c
-+    .catch Ljava/lang/RuntimeException; {:try_start_173 .. :try_end_17c} :catch_186
-+    .catchall {:try_start_173 .. :try_end_17c} :catchall_184
++    :try_end_1a6
++    .catch Ljava/lang/RuntimeException; {:try_start_19d .. :try_end_1a6} :catch_1b0
++    .catchall {:try_start_19d .. :try_end_1a6} :catchall_1ae
 +
-+    .line 108
-+    :cond_17c
++    .line 109
++    :cond_1a6
 +    iget-boolean v0, p0, Lcom/easd/app/diagnostic/ParkedAudio$Session;->routeOpened:Z
 +
-+    if-eqz v0, :cond_1a3
++    if-eqz v0, :cond_1cd
 +
-+    :goto_180
++    :goto_1aa
 +    invoke-static {}, Lcom/easd/app/audio/TmEffectBus;->close()V
 +
-+    goto :goto_1a3
++    goto :goto_1cd
 +
-+    :catchall_184
++    :catchall_1ae
 +    move-exception v0
 +
-+    goto :goto_1a4
-+
-+    .line 105
-+    :catch_186
-+    move-exception v2
++    goto :goto_1ce
 +
 +    .line 106
-+    :try_start_187
++    :catch_1b0
++    move-exception v2
++
++    .line 107
++    :try_start_1b1
 +    iget-object v3, p0, Lcom/easd/app/diagnostic/ParkedAudio$Session;->notes:Ljava/lang/StringBuilder;
 +
 +    const-string v4, "track_release="
@@ -8096,38 +8272,38 @@
 +    move-result-object v2
 +
 +    invoke-virtual {v2, v0}, Ljava/lang/StringBuilder;->append(C)Ljava/lang/StringBuilder;
-+    :try_end_19e
-+    .catchall {:try_start_187 .. :try_end_19e} :catchall_184
++    :try_end_1c8
++    .catchall {:try_start_1b1 .. :try_end_1c8} :catchall_1ae
 +
-+    .line 108
++    .line 109
 +    iget-boolean v0, p0, Lcom/easd/app/diagnostic/ParkedAudio$Session;->routeOpened:Z
 +
-+    if-eqz v0, :cond_1a3
++    if-eqz v0, :cond_1cd
 +
-+    goto :goto_180
++    goto :goto_1aa
 +
-+    .line 110
-+    :cond_1a3
-+    :goto_1a3
++    .line 111
++    :cond_1cd
++    :goto_1cd
 +    throw v1
 +
-+    .line 108
-+    :goto_1a4
++    .line 109
++    :goto_1ce
 +    iget-boolean v1, p0, Lcom/easd/app/diagnostic/ParkedAudio$Session;->routeOpened:Z
 +
-+    if-eqz v1, :cond_1ab
++    if-eqz v1, :cond_1d5
 +
 +    invoke-static {}, Lcom/easd/app/audio/TmEffectBus;->close()V
 +
-+    .line 109
-+    :cond_1ab
-+    goto :goto_1ad
++    .line 110
++    :cond_1d5
++    goto :goto_1d7
 +
-+    :goto_1ac
++    :goto_1d6
 +    throw v0
 +
-+    :goto_1ad
-+    goto :goto_1ac
++    :goto_1d7
++    goto :goto_1d6
 +.end method
 --- /dev/null
 +++ b/com/easd/app/diagnostic/ParkedAudio.smali
@@ -8485,7 +8661,7 @@
 +.method constructor <init>()V
 +    .registers 1
 +
-+    .line 60
++    .line 70
 +    invoke-direct {p0}, Ljava/lang/Object;-><init>()V
 +
 +    return-void
@@ -8496,14 +8672,14 @@
 +.method read(Ljava/lang/Object;)Ljava/lang/String;
 +    .registers 8
 +
-+    .line 65
++    .line 75
 +    const-string v0, ""
 +
 +    if-nez p1, :cond_5
 +
 +    return-object v0
 +
-+    .line 67
++    .line 77
 +    :cond_5
 +    :try_start_5
 +    iget-object v1, p0, Lcom/easd/app/diagnostic/TrialData$RpmReader;->service:Ljava/lang/Object;
@@ -8514,13 +8690,13 @@
 +
 +    if-eq v1, p1, :cond_37
 +
-+    .line 68
++    .line 78
 +    iput-object p1, p0, Lcom/easd/app/diagnostic/TrialData$RpmReader;->service:Ljava/lang/Object;
 +
-+    .line 69
++    .line 79
 +    iput-object v3, p0, Lcom/easd/app/diagnostic/TrialData$RpmReader;->getter:Ljava/lang/reflect/Method;
 +
-+    .line 70
++    .line 80
 +    invoke-virtual {p1}, Ljava/lang/Object;->getClass()Ljava/lang/Class;
 +
 +    move-result-object v1
@@ -8533,7 +8709,7 @@
 +
 +    move-result-object v1
 +
-+    .line 71
++    .line 81
 +    invoke-virtual {v1}, Ljava/lang/reflect/Method;->getModifiers()I
 +
 +    move-result v4
@@ -8544,7 +8720,7 @@
 +
 +    if-nez v4, :cond_37
 +
-+    .line 72
++    .line 82
 +    invoke-virtual {v1}, Ljava/lang/reflect/Method;->getReturnType()Ljava/lang/Class;
 +
 +    move-result-object v4
@@ -8561,11 +8737,11 @@
 +
 +    if-ne v4, v5, :cond_37
 +
-+    .line 73
++    .line 83
 +    :cond_35
 +    iput-object v1, p0, Lcom/easd/app/diagnostic/TrialData$RpmReader;->getter:Ljava/lang/reflect/Method;
 +
-+    .line 76
++    .line 86
 +    :cond_37
 +    iget-object v1, p0, Lcom/easd/app/diagnostic/TrialData$RpmReader;->getter:Ljava/lang/reflect/Method;
 +
@@ -8585,7 +8761,7 @@
 +
 +    goto :goto_3b
 +
-+    .line 77
++    .line 87
 +    :goto_45
 +    instance-of p1, v3, Ljava/lang/Integer;
 +
@@ -8601,7 +8777,7 @@
 +    :cond_4d
 +    return-object v0
 +
-+    .line 78
++    .line 88
 +    :catch_4e
 +    move-exception p1
 +
@@ -8610,13 +8786,13 @@
 +    :catch_50
 +    move-exception p1
 +
-+    .line 79
++    .line 89
 +    :goto_51
 +    return-object v0
 +.end method
 --- /dev/null
 +++ b/com/easd/app/diagnostic/TrialData.smali
-@@ -0,0 +1,394 @@
+@@ -0,0 +1,486 @@
 +.class public final Lcom/easd/app/diagnostic/TrialData;
 +.super Ljava/lang/Object;
 +.source "TrialData.java"
@@ -8631,18 +8807,100 @@
 +
 +
 +# static fields
-+.field static final CSV_HEADER:Ljava/lang/String; = "elapsed_ms,speed_kmh,pedal_input,virtual_rpm,virtual_gear,eng_speed_raw,rpm_call_ms,rpm_read_delay_ms"
++.field static final CSV_HEADER:Ljava/lang/String; = "elapsed_ms,speed_kmh,pedal_input,virtual_rpm,virtual_gear,eng_speed_raw,rpm_call_ms,rpm_read_delay_ms,wall_ms"
 +
 +.field public static final MONO:Ljava/lang/String; = "tm_mono"
 +
 +.field public static final STEREO:Ljava/lang/String; = "tm_stereo"
 +
++.field static final TONE_LEVELS_DBFS:[I
++
++.field private static final TONE_PEAKS:[I
++
 +
 +# direct methods
++.method static constructor <clinit>()V
++    .registers 6
++
++    .line 15
++    const/16 v0, -0x12
++
++    const/16 v1, -0xc
++
++    const/16 v2, -0x18
++
++    filled-new-array {v2, v0, v1}, [I
++
++    move-result-object v0
++
++    sput-object v0, Lcom/easd/app/diagnostic/TrialData;->TONE_LEVELS_DBFS:[I
++
++    .line 16
++    sget-object v0, Lcom/easd/app/diagnostic/TrialData;->TONE_LEVELS_DBFS:[I
++
++    array-length v0, v0
++
++    new-array v0, v0, [I
++
++    sput-object v0, Lcom/easd/app/diagnostic/TrialData;->TONE_PEAKS:[I
++
++    .line 19
++    const/4 v0, 0x0
++
++    :goto_14
++    sget-object v1, Lcom/easd/app/diagnostic/TrialData;->TONE_LEVELS_DBFS:[I
++
++    array-length v1, v1
++
++    if-ge v0, v1, :cond_3d
++
++    .line 20
++    sget-object v1, Lcom/easd/app/diagnostic/TrialData;->TONE_PEAKS:[I
++
++    sget-object v2, Lcom/easd/app/diagnostic/TrialData;->TONE_LEVELS_DBFS:[I
++
++    aget v2, v2, v0
++
++    int-to-double v2, v2
++
++    const-wide/high16 v4, 0x4034000000000000L    # 20.0
++
++    invoke-static {v2, v3}, Ljava/lang/Double;->isNaN(D)Z
++
++    div-double/2addr v2, v4
++
++    const-wide/high16 v4, 0x4024000000000000L    # 10.0
++
++    invoke-static {v4, v5, v2, v3}, Ljava/lang/Math;->pow(DD)D
++
++    move-result-wide v2
++
++    const-wide v4, 0x40dfffc000000000L    # 32767.0
++
++    mul-double v2, v2, v4
++
++    invoke-static {v2, v3}, Ljava/lang/Math;->round(D)J
++
++    move-result-wide v2
++
++    long-to-int v3, v2
++
++    aput v3, v1, v0
++
++    .line 19
++    add-int/lit8 v0, v0, 0x1
++
++    goto :goto_14
++
++    .line 22
++    :cond_3d
++    return-void
++.end method
++
 +.method private constructor <init>()V
 +    .registers 1
 +
-+    .line 16
++    .line 24
 +    invoke-direct {p0}, Ljava/lang/Object;-><init>()V
 +
 +    return-void
@@ -8651,7 +8909,7 @@
 +.method static csvRow(JFFFILjava/lang/String;J)Ljava/lang/String;
 +    .registers 10
 +
-+    .line 42
++    .line 50
 +    new-instance v0, Ljava/lang/StringBuilder;
 +
 +    invoke-direct {v0}, Ljava/lang/StringBuilder;-><init>()V
@@ -8732,7 +8990,7 @@
 +.method private static decimal(F)Ljava/lang/String;
 +    .registers 2
 +
-+    .line 47
++    .line 55
 +    invoke-static {p0}, Ljava/lang/Float;->isNaN(F)Z
 +
 +    move-result v0
@@ -8763,83 +9021,93 @@
 +.end method
 +
 +.method static fillTone([SIIII)V
-+    .registers 15
++    .registers 16
 +
-+    .line 51
++    .line 59
 +    mul-int/lit8 v0, p3, 0x14
 +
 +    div-int/lit16 v0, v0, 0x3e8
 +
-+    .line 52
++    .line 60
 +    const/4 v1, 0x0
 +
 +    const/4 v2, 0x0
 +
 +    :goto_6
-+    if-ge v2, p2, :cond_4d
++    if-ge v2, p2, :cond_51
 +
-+    .line 53
++    .line 61
 +    add-int v3, p1, v2
 +
-+    .line 54
-+    mul-int/lit8 v4, p3, 0x3
++    .line 62
++    div-int v4, v3, p3
 +
-+    add-int/lit8 v4, v4, -0x1
++    .line 63
++    rem-int/2addr v3, p3
 +
-+    sub-int/2addr v4, v3
++    .line 64
++    add-int/lit8 v5, p3, -0x1
 +
-+    invoke-static {v3, v4}, Ljava/lang/Math;->min(II)I
++    sub-int/2addr v5, v3
 +
-+    move-result v4
++    invoke-static {v3, v5}, Ljava/lang/Math;->min(II)I
 +
-+    invoke-static {v0, v4}, Ljava/lang/Math;->min(II)I
++    move-result v5
 +
-+    move-result v4
++    invoke-static {v0, v5}, Ljava/lang/Math;->min(II)I
 +
-+    int-to-double v4, v4
++    move-result v5
 +
-+    int-to-double v6, v0
++    int-to-double v5, v5
 +
-+    invoke-static {v4, v5}, Ljava/lang/Double;->isNaN(D)Z
++    int-to-double v7, v0
 +
-+    invoke-static {v6, v7}, Ljava/lang/Double;->isNaN(D)Z
++    invoke-static {v5, v6}, Ljava/lang/Double;->isNaN(D)Z
 +
-+    div-double/2addr v4, v6
++    invoke-static {v7, v8}, Ljava/lang/Double;->isNaN(D)Z
 +
-+    .line 55
-+    const-wide v6, 0x4094500000000000L    # 1300.0
++    div-double/2addr v5, v7
 +
-+    mul-double v4, v4, v6
++    .line 65
++    sget-object v7, Lcom/easd/app/diagnostic/TrialData;->TONE_PEAKS:[I
 +
-+    const-wide v6, 0x40b88b2f704a9409L    # 6283.185307179586
++    aget v4, v7, v4
 +
-+    int-to-double v8, v3
++    int-to-double v7, v4
 +
-+    invoke-static {v8, v9}, Ljava/lang/Double;->isNaN(D)Z
++    invoke-static {v7, v8}, Ljava/lang/Double;->isNaN(D)Z
 +
-+    mul-double v8, v8, v6
++    mul-double v7, v7, v5
 +
-+    int-to-double v6, p3
++    const-wide v4, 0x40b88b2f704a9409L    # 6283.185307179586
 +
-+    invoke-static {v6, v7}, Ljava/lang/Double;->isNaN(D)Z
++    int-to-double v9, v3
 +
-+    div-double/2addr v8, v6
++    invoke-static {v9, v10}, Ljava/lang/Double;->isNaN(D)Z
 +
-+    invoke-static {v8, v9}, Ljava/lang/Math;->sin(D)D
++    mul-double v9, v9, v4
 +
-+    move-result-wide v6
++    int-to-double v3, p3
 +
-+    mul-double v4, v4, v6
++    invoke-static {v3, v4}, Ljava/lang/Double;->isNaN(D)Z
 +
-+    double-to-int v3, v4
++    div-double/2addr v9, v3
++
++    invoke-static {v9, v10}, Ljava/lang/Math;->sin(D)D
++
++    move-result-wide v3
++
++    mul-double v7, v7, v3
++
++    double-to-int v3, v7
 +
 +    int-to-short v3, v3
 +
-+    .line 56
++    .line 66
 +    const/4 v4, 0x0
 +
-+    :goto_40
-+    if-ge v4, p4, :cond_4a
++    :goto_44
++    if-ge v4, p4, :cond_4e
 +
 +    mul-int v5, v2, p4
 +
@@ -8849,23 +9117,23 @@
 +
 +    add-int/lit8 v4, v4, 0x1
 +
-+    goto :goto_40
++    goto :goto_44
 +
-+    .line 52
-+    :cond_4a
++    .line 60
++    :cond_4e
 +    add-int/lit8 v2, v2, 0x1
 +
 +    goto :goto_6
 +
-+    .line 58
-+    :cond_4d
++    .line 68
++    :cond_51
 +    return-void
 +.end method
 +
 +.method static parkedSpeed(ZF)Z
 +    .registers 2
 +
-+    .line 37
++    .line 45
 +    if-eqz p0, :cond_f
 +
 +    const/4 p0, 0x0
@@ -8899,15 +9167,15 @@
 +        }
 +    .end annotation
 +
-+    .line 19
++    .line 27
 +    new-instance v0, Ljava/io/BufferedReader;
 +
 +    invoke-direct {v0, p0}, Ljava/io/BufferedReader;-><init>(Ljava/io/Reader;)V
 +
-+    .line 20
++    .line 28
 +    const/4 p0, 0x0
 +
-+    .line 22
++    .line 30
 +    :cond_6
 +    :goto_6
 +    invoke-virtual {v0}, Ljava/io/BufferedReader;->readLine()Ljava/lang/String;
@@ -8918,12 +9186,12 @@
 +
 +    if-eqz v1, :cond_56
 +
-+    .line 23
++    .line 31
 +    invoke-virtual {v1}, Ljava/lang/String;->trim()Ljava/lang/String;
 +
 +    move-result-object v1
 +
-+    .line 24
++    .line 32
 +    invoke-virtual {v1}, Ljava/lang/String;->isEmpty()Z
 +
 +    move-result v3
@@ -8940,7 +9208,7 @@
 +
 +    goto :goto_6
 +
-+    .line 25
++    .line 33
 +    :cond_21
 +    if-nez p0, :cond_4e
 +
@@ -8952,7 +9220,7 @@
 +
 +    if-eqz v3, :cond_4e
 +
-+    .line 28
++    .line 36
 +    invoke-virtual {p0}, Ljava/lang/String;->length()I
 +
 +    move-result p0
@@ -8965,7 +9233,7 @@
 +
 +    move-result-object p0
 +
-+    .line 29
++    .line 37
 +    invoke-virtual {v2, p0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
 +
 +    move-result v1
@@ -8982,7 +9250,7 @@
 +
 +    goto :goto_6
 +
-+    .line 30
++    .line 38
 +    :cond_46
 +    new-instance p0, Ljava/io/IOException;
 +
@@ -8992,7 +9260,7 @@
 +
 +    throw p0
 +
-+    .line 26
++    .line 34
 +    :cond_4e
 +    new-instance p0, Ljava/io/IOException;
 +
@@ -9002,7 +9270,7 @@
 +
 +    throw p0
 +
-+    .line 33
++    .line 41
 +    :cond_56
 +    if-nez p0, :cond_59
 +

@@ -11,7 +11,15 @@ public final class TrialData {
     public static final String STEREO = "tm_stereo";
     public static final String MONO = "tm_mono";
     static final String CSV_HEADER = "elapsed_ms,speed_kmh,pedal_input,virtual_rpm,virtual_gear,eng_speed_raw,"
-        + "rpm_call_ms,rpm_read_delay_ms";
+        + "rpm_call_ms,rpm_read_delay_ms,wall_ms";
+    static final int[] TONE_LEVELS_DBFS = {-24, -18, -12};
+    private static final int[] TONE_PEAKS = new int[TONE_LEVELS_DBFS.length];
+
+    static {
+        for (int i = 0; i < TONE_LEVELS_DBFS.length; i++) {
+            TONE_PEAKS[i] = (int) Math.round(Short.MAX_VALUE * Math.pow(10, TONE_LEVELS_DBFS[i] / 20.0));
+        }
+    }
 
     private TrialData() {}
 
@@ -51,8 +59,10 @@ public final class TrialData {
         int fade = rate * 20 / 1000;
         for (int i = 0; i < frames; i++) {
             int frame = firstFrame + i;
-            double gain = (double) Math.min(fade, Math.min(frame, rate * 3 - 1 - frame)) / fade;
-            short sample = (short) (1300 * gain * Math.sin(2 * Math.PI * 1000 * frame / rate));
+            int stage = frame / rate;
+            int stageFrame = frame % rate;
+            double envelope = (double) Math.min(fade, Math.min(stageFrame, rate - 1 - stageFrame)) / fade;
+            short sample = (short) (TONE_PEAKS[stage] * envelope * Math.sin(2 * Math.PI * 1000 * stageFrame / rate));
             for (int c = 0; c < channels; c++) pcm[i * channels + c] = sample;
         }
     }

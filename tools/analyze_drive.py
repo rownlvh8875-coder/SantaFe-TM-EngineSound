@@ -236,9 +236,13 @@ def ratio_transitions(timed, max_gap, *, allow_rise=False):
                 break
             raw_change = direction * (after[2] - before[2]) / before[2]
             ratio_change = direction * (after[3] - before[3]) / before[3]
-            if (0.12 <= raw_change <= 0.55 and ratio_change >= 0.1
+            if (0.03 <= raw_change <= 0.55 and ratio_change >= 0.12
                     and direction * (after[3] - last[3]) >= last[3] * 0.02
                     and stable_ratio(after, timed[end + 1], max_gap)):
+                # A shallow final step can fit the plateau tolerance while the
+                # ratio is still changing. Keep searching for the settled end.
+                if direction * (timed[end + 1][3] - after[3]) >= after[3] * 0.03:
+                    continue
                 if direction == -1 and raw_change > 0.45:
                     break
                 transitions.append((before, after, direction, raw_change))
@@ -254,7 +258,8 @@ def rpm_candidates_and_bands(drive, usable_rpm, max_gap):
         for row in drive
     ]
     candidates = [
-        {"before_ms": before[0], "elapsed_ms": after[0], "raw_drop_pct": 100 * drop, "speed_kmh": after[1]}
+        {"before_ms": before[0], "elapsed_ms": after[0], "raw_drop_pct": 100 * drop,
+         "ratio_drop_pct": 100 * (1 - after[3] / before[3]), "speed_kmh": after[1]}
         for before, after, _, drop in ratio_transitions(timed, max_gap)
     ]
     stable_values = [
@@ -608,7 +613,8 @@ def print_summary(report):
     print("차속과 원시값의 R²", display(fit["r_squared"] if fit else None), "· RPM 단위 판정에는 독립 RPM 기준이 필요합니다.")
     print(f"RPM 급락 후보 {len(report['rpm_drop_candidates'])}건, 가상 변속 {len(report['virtual_shifts'])}건")
     for row in report["rpm_drop_candidates"]:
-        print(f"  {row['elapsed_ms']} ms | 원시값 {row['raw_drop_pct']:.1f}% 하락 | {row['speed_kmh']:.1f} km/h")
+        print(f"  {row['elapsed_ms']} ms | RPM÷차속 {row['ratio_drop_pct']:.1f}% 하락"
+              f" | RPM 원시값 {row['raw_drop_pct']:.1f}% 하락 | {row['speed_kmh']:.1f} km/h")
     for row in report["ratio_bands"]:
         print(f"  비율군 {row['band']} | 원시값÷km/h {row['median_raw_per_kmh']:.2f} | {row['samples']}행")
     proxy = report["virtual_vs_raw_candidates"]

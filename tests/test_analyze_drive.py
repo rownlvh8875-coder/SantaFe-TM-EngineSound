@@ -169,6 +169,29 @@ class DriveAnalysisTest(unittest.TestCase):
         drop, = analyze(self.drive)["rpm_drop_candidates"]
         self.assertEqual((drop["before_ms"], drop["elapsed_ms"]), (615, 1415))
 
+    def test_small_high_gear_ratio_drops_during_acceleration(self):
+        noise = (0.005, -0.01, 0.01, -0.003, 0.014, -0.014, 0.003, -0.011, 0.01, 0)
+        for strength in (0.16, 0.164, 0.168, 0.17, 0.175, 0.18):
+            for noisy in (False, True):
+                rows = []
+                for i, row in enumerate(self.rows):
+                    speed = 24.3 + 0.45 * i
+                    phase = min(1, max(0, i - 3) / 4)
+                    rpm = 68 * speed * (1 - strength * phase) * (1 + (noise[i] if noisy else 0))
+                    rows.append((row[0], speed, *row[2:5], rpm, *row[6:]))
+                save(self.drive, HEADER, rows)
+                with self.subTest(strength=strength, noisy=noisy):
+                    shift, = analyze(self.drive)["rpm_drop_candidates"]
+                    self.assertEqual((shift["before_ms"], shift["elapsed_ms"]), (615, 1415))
+                    self.assertGreater(shift["ratio_drop_pct"], 14)
+                    self.assertLess(shift["raw_drop_pct"], shift["ratio_drop_pct"])
+
+    def test_speed_change_alone_does_not_create_an_rpm_candidate(self):
+        rows = [(r[0], 13 + min(4, max(0, i - 3)) * .65, *r[2:5], 1800, *r[6:])
+                for i, r in enumerate(self.rows)]
+        save(self.drive, HEADER, rows)
+        self.assertEqual(analyze(self.drive)["rpm_drop_candidates"], [])
+
     def test_transient_rpm_spike_and_missing_sample_are_rejected(self):
         for factors in ([1, 1, 1, 1, 0.82, 1.02, 1, 1, 1, 1],
                         [1, 1, 1, 1, None, 0.78, 0.78, 0.78, 0.78, 0.78]):

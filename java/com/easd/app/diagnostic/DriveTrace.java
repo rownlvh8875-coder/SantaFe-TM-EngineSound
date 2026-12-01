@@ -29,12 +29,10 @@ public final class DriveTrace {
             return "주행 로그 저장 중";
         }
         if (usb == null) return "USB를 먼저 연결해 주세요";
-        File path = new File(new File(usb, "e-ASD-TM-Lab/trials"),
-                             "drive-" + System.currentTimeMillis() + ".csv");
-        Session session = new Session(path);
+        Session session = new Session(usb);
         current = session;
         new Thread(session, "tm-drive-trace").start();
-        return "주행 로그 시작 · 최대 3분 · " + path.getName();
+        return "주행 로그 시작 · 최대 3분 · " + session.file.getName();
     }
 
     public static void sample(Object tmu, float speed, float pedal, float rpm, int gear) {
@@ -69,11 +67,14 @@ public final class DriveTrace {
     private static final class Session implements Runnable {
         final File file;
         final long started = System.nanoTime();
+        final long startWallMs = System.currentTimeMillis();
         final ArrayBlockingQueue<Sample> queue = new ArrayBlockingQueue<>(1);
         long last = started - PERIOD;
         volatile boolean stopping;
 
-        Session(File file) { this.file = file; }
+        Session(File usb) {
+            file = new File(new File(usb, "e-ASD-TM-Lab/trials"), "drive-" + startWallMs + ".csv");
+        }
 
         @Override public void run() {
             TrialData.RpmReader rpmReader = new TrialData.RpmReader();
@@ -94,9 +95,11 @@ public final class DriveTrace {
                         long delay = readAt - row.now;
                         String raw = delay < PERIOD ? rpmReader.read(row.tmu) : "";
                         long duration = System.nanoTime() - readAt;
-                        writer.write(TrialData.csvRow(TimeUnit.NANOSECONDS.toMillis(row.now - started),
-                            row.speed, row.pedal, row.rpm, row.gear, raw, TimeUnit.NANOSECONDS.toMillis(duration)));
-                        writer.write("," + TimeUnit.NANOSECONDS.toMillis(delay));
+                        long elapsedMs = TimeUnit.NANOSECONDS.toMillis(row.now - started);
+                        writer.write(TrialData.csvRow(elapsedMs, row.speed, row.pedal, row.rpm, row.gear,
+                            raw, TimeUnit.NANOSECONDS.toMillis(duration)));
+                        // Both clocks describe the captured sample, even if the USB write was delayed.
+                        writer.write("," + TimeUnit.NANOSECONDS.toMillis(delay) + "," + (startWallMs + elapsedMs));
                         writer.newLine();
                         if (++rows % 5 == 0) writer.flush();
                     }
