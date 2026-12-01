@@ -15,7 +15,7 @@ CHANGES = {
         ('"e-ASD"', '"e-ASD-TM-Lab"', 1), ("e-ASD/tests", "e-ASD-TM-Lab/tests", 1)
     ],
     "service/EngineSoundService.smali": [('"e-ASD"', '"e-ASD TM Lab"', 2)],
-    "ui/MainActivity.smali": [('"e-ASD 1.33.0"', '"e-ASD TM Lab 1.33.0-tm.2"', 1)],
+    "ui/MainActivity.smali": [('"e-ASD 1.33.0"', '"e-ASD TM Lab 1.33.0-tm.3"', 1)],
 }
 
 

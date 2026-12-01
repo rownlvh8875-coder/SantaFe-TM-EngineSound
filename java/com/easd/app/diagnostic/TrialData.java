@@ -1,0 +1,83 @@
+package com.easd.app.diagnostic;
+
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.Reader;
+import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
+
+/** Shared validation and formatting for the optional tests. */
+public final class TrialData {
+    public static final String STEREO = "tm_stereo";
+    public static final String MONO = "tm_mono";
+    static final String CSV_HEADER = "elapsed_ms,speed_kmh,pedal_input,virtual_rpm,virtual_gear,eng_speed_raw,"
+        + "rpm_call_ms,rpm_read_delay_ms";
+
+    private TrialData() {}
+
+    static String readProfile(Reader reader) throws IOException {
+        BufferedReader lines = new BufferedReader(reader);
+        String profile = null;
+        String line;
+        while ((line = lines.readLine()) != null) {
+            line = line.trim();
+            if (line.isEmpty() || line.startsWith("#")) continue;
+            if (profile != null || !line.startsWith("profile=")) {
+                throw new IOException("profile=tm_stereo 또는 profile=tm_mono만 사용할 수 있습니다");
+            }
+            profile = line.substring("profile=".length()).trim();
+            if (!STEREO.equals(profile) && !MONO.equals(profile)) {
+                throw new IOException("지원하지 않는 출력 프로필");
+            }
+        }
+        return profile == null ? STEREO : profile;
+    }
+
+    static boolean parkedSpeed(boolean inPark, float speed) {
+        return inPark && speed >= 0f && speed < 0.5f;
+    }
+
+    static String csvRow(long ms, float speed, float pedal, float rpm, int gear,
+                         String rawRpm, long callMs) {
+        return ms + "," + decimal(speed) + "," + decimal(pedal) + "," + decimal(rpm)
+            + "," + gear + "," + rawRpm + "," + callMs;
+    }
+
+    private static String decimal(float value) {
+        return Float.isNaN(value) || Float.isInfinite(value) ? "" : Float.toString(value);
+    }
+
+    static void fillTone(short[] pcm, int firstFrame, int frames, int rate, int channels) {
+        int fade = rate * 20 / 1000;
+        for (int i = 0; i < frames; i++) {
+            int frame = firstFrame + i;
+            double gain = (double) Math.min(fade, Math.min(frame, rate * 3 - 1 - frame)) / fade;
+            short sample = (short) (1300 * gain * Math.sin(2 * Math.PI * 1000 * frame / rate));
+            for (int c = 0; c < channels; c++) pcm[i * channels + c] = sample;
+        }
+    }
+
+    static final class RpmReader {
+        private Object service;
+        private Method getter;
+
+        String read(Object tmu) {
+            if (tmu == null) return "";
+            try {
+                if (service != tmu) {
+                    service = tmu;
+                    getter = null;
+                    Method method = tmu.getClass().getMethod("getEngSpeed");
+                    if (!Modifier.isStatic(method.getModifiers())
+                            && (method.getReturnType() == Integer.TYPE || method.getReturnType() == Integer.class)) {
+                        getter = method;
+                    }
+                }
+                Object value = getter == null ? null : getter.invoke(tmu);
+                return value instanceof Integer ? value.toString() : "";
+            } catch (Exception | LinkageError unavailable) {
+                return "";
+            }
+        }
+    }
+}

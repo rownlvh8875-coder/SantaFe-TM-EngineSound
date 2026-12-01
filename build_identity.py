@@ -8,8 +8,8 @@ from pathlib import Path
 
 PACKAGE = "kr.tm.easdlab"
 LABEL = "e-ASD TM Lab"
-VERSION = "1.33.0-tm.2"
-VERSION_CODE = 13301
+VERSION = "1.33.0-tm.3"
+VERSION_CODE = 13302
 ORIGINAL_PACKAGE = "com.easd.app"
 HASHES = {
     "AndroidManifest.xml": "0f652fbed4dd762dcb3dcaa6c3b698eaebfc1f02943a8c6525b538b85a45ba71",

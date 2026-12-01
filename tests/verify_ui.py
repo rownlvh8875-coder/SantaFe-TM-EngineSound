@@ -143,3 +143,15 @@ report_method = next(body for body in re.findall(
 assert re.search(r"TmEffectBus;->report\(\)Ljava/lang/String;\s+move-result-object (\w+)\s+"
                  r"invoke-virtual \{\w+, \1\}, Ljava/io/Writer;->write", report_method)
 print("BT MIX retry button, PCM ramp and USB diagnostic wiring verified.")
+controls = contains("ui/MainActivity", "onCreate", "->addTrialButton(I)")
+assert controls.count("->addTrialButton(I)") == 2
+contains("ui/TrialAction", "onClick", "Settings;->usbDir()", "ParkedAudio;->start(", "DriveTrace;->toggle(")
+tick = contains("service/EngineSoundService", "step", "ParkedAudio;->testing()", "->observeTrialPark()",
+                "->recordTrialSnapshot(", "DriveTrace;->recording()", "->startAudio()")
+assert tick.index("->observeTrialPark()") < tick.index("->recordTrialSnapshot(") < tick.index("->startAudio()")
+contains("service/EngineSoundService", "observeTrialPark", "->gearOk:Z", "->shifter:I", "->speedOk:Z",
+         "ParkedAudio;->observe(ZFZ)")
+contains("service/EngineSoundService", "recordTrialSnapshot", "->labTmu()", "->outRpm:F",
+         "Gearbox;->gear:I", "DriveTrace;->sample(")
+contains("service/EngineSoundService", "onDestroy", "ParkedAudio;->abort()", "DriveTrace;->stop()")
+print("Parked-only playback and passive drive trace service integration verified.")
