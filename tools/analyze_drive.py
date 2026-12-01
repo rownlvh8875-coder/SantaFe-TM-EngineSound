@@ -9,7 +9,7 @@ import json
 import math
 from pathlib import Path
 import re
-from statistics import mean, median
+from statistics import mean, median, pstdev
 
 TM_GEAR_COLUMN = "LVR11.CF_Lvr_GearInf"
 TM_RPM_COLUMN = "TCU_DCT13.Cluster_Engine_RPM"
@@ -18,6 +18,8 @@ DEFAULT_GAP = 450
 DEFAULT_RPM_LATENCY = 120
 DEFAULT_SAMPLE_TOLERANCE = 150
 DEFAULT_SHIFT_TOLERANCE = 600
+MAX_TRANSITION_MS = 900
+SPEED_OFFSET_STEP_MS = 25
 
 
 @dataclass(frozen=True)
@@ -104,14 +106,29 @@ def read_drive(path):
     ]
 
 
-def read_reference(path, drive_path, drive, manual_epoch, offset, sample_tolerance):
+def reference_columns(path, relative_first=False):
     header, rows = csv_data(path)
-    clock = "wall_ms" if "wall_ms" in header else "elapsed_ms"
+    clock = "elapsed_ms" if "elapsed_ms" in header and relative_first else (
+        "wall_ms" if "wall_ms" in header else "elapsed_ms"
+    )
     gear_key = next((name for name in ("gear", TM_GEAR_COLUMN, "TCU12.CUR_GR") if name in header), None)
     rpm_key = next((name for name in ("rpm", TM_RPM_COLUMN, "EMS11.N") if name in header), None)
-    if clock not in header or not (gear_key or rpm_key) or not rows:
-        raise ValueError("참조 CSV에 시각과 gear 또는 rpm 열이 필요합니다. 지원하는 CAN 열 이름은 README-ko.md에 있습니다.")
+    if clock not in header or not (gear_key or rpm_key or "speed_kmh" in header) or not rows:
+        raise ValueError("참조 CSV에 시각과 gear, rpm, speed_kmh 중 하나 이상이 필요합니다")
+    max_forward = 8 if gear_key == TM_GEAR_COLUMN else 20
+    gear_values = [gear(row[gear_key], max_forward) for row in rows] if gear_key else None
+    rpm_values = [number(row[rpm_key], 1, 100_000) for row in rows] if rpm_key else None
+    speeds = [number(row["speed_kmh"], 0, 500) for row in rows] if "speed_kmh" in header else None
+    flags = defaultdict(int)
+    for row in rows:
+        flag = row.get("rpm_can_flag", row.get("TCU_DCT13.Cluster_Engine_RPM_Flag", "")).strip()
+        if flag:
+            flags[flag] += 1
+    return clock, list(timestamps(rows, clock)), gear_values, rpm_values, speeds, dict(flags)
 
+
+def read_reference(path, drive_path, drive, manual_epoch, offset, sample_tolerance):
+    clock, times, gear_values, rpm_values, speeds, _ = reference_columns(path)
     epoch, alignment = 0, "shared_elapsed_ms"
     if clock == "wall_ms":
         offsets = [row.wall - row.ms for row in drive if row.wall is not None]
@@ -126,11 +143,12 @@ def read_reference(path, drive_path, drive, manual_epoch, offset, sample_toleran
             epoch, alignment = int(filename[1]), "filename_epoch_approximate"
         else:
             raise ValueError("절대 시각을 맞출 주행 wall_ms, 원래 drive-<시각>.csv 이름 또는 --drive-start-wall-ms가 필요합니다")
-    times = [ms - epoch + offset for ms in timestamps(rows, clock)]
-    max_forward = 8 if gear_key == TM_GEAR_COLUMN else 20
-    gear_series = [(ms, gear(row[gear_key], max_forward)) for ms, row in zip(times, rows)] if gear_key else None
-    rpm_series = [(ms, number(row.get(rpm_key), 1, 100_000)) for ms, row in zip(times, rows)] if rpm_key else None
-    return alignment, gear_series, rpm_series
+    times = [ms - epoch + offset for ms in times]
+    return alignment, zip_series(times, gear_values), zip_series(times, rpm_values), zip_series(times, speeds)
+
+
+def zip_series(times, values):
+    return list(zip(times, values)) if values is not None else None
 
 
 def linear_fit(pairs):
@@ -179,39 +197,65 @@ def shifts_and_spans(points, max_gap):
     return shifts, spans
 
 
+def contiguous(before, after, max_gap):
+    return before is not None and after is not None and 0 < after[0] - before[0] <= max_gap
+
+
+def stable_ratio(before, after, max_gap):
+    return contiguous(before, after, max_gap) and abs(before[3] - after[3]) <= before[3] * 0.05
+
+
+def ratio_transitions(timed, max_gap, *, allow_rise=False):
+    """Bracket an RPM/road-speed change between stable samples without bridging a gap."""
+    transitions = []
+    last_end = -1
+    for start in range(1, len(timed) - 2):
+        before, following = timed[start:start + 2]
+        if (start < last_end or not stable_ratio(timed[start - 1], before, max_gap)
+                or not contiguous(before, following, max_gap)):
+            continue
+        direction = 1 if following[3] > before[3] else -1
+        if direction == 1 and not allow_rise:
+            continue
+        if direction * (following[3] - before[3]) < before[3] * 0.02:
+            continue
+
+        for end in range(start + 1, len(timed) - 1):
+            last, after = timed[end - 1:end + 1]
+            if not contiguous(last, after, max_gap) or after[0] - before[0] > MAX_TRANSITION_MS:
+                break
+            if abs(after[1] - before[1]) > max(1.0, before[1] * 0.04):
+                break
+            if direction * (after[3] - last[3]) < -last[3] * 0.015:
+                break
+            raw_change = direction * (after[2] - before[2]) / before[2]
+            ratio_change = direction * (after[3] - before[3]) / before[3]
+            if (0.12 <= raw_change <= 0.55 and ratio_change >= 0.1
+                    and direction * (after[3] - last[3]) >= last[3] * 0.02
+                    and stable_ratio(after, timed[end + 1], max_gap)):
+                if direction == -1 and raw_change > 0.45:
+                    break
+                transitions.append((before, after, direction, raw_change))
+                last_end = end
+                break
+    return transitions
+
+
 def rpm_candidates_and_bands(drive, usable_rpm, max_gap):
-    """Use stable speed and a sustained drop. A candidate never bridges missing RPM."""
-    timed = []
-    for row in drive:
-        if row.ms not in usable_rpm or row.speed is None or row.speed < MIN_SPEED:
-            timed.append(None)
-        else:
-            timed.append((row.ms + row.delay, row.speed, row.raw, row.raw / row.speed))
-
-    def contiguous(a, b):
-        return a is not None and b is not None and 0 < b[0] - a[0] <= max_gap
-
-    def stable_ratio(a, b):
-        return contiguous(a, b) and abs(a[3] - b[3]) <= a[3] * 0.05
-
-    candidates, stable_values = [], []
-    for i in range(1, len(timed)):
-        before, after = timed[i - 1:i + 1]
-        if not contiguous(before, after):
-            continue
-        if stable_ratio(before, after):
-            stable_values.append(before)
-            if i == len(timed) - 1 or not stable_ratio(after, timed[i + 1]):
-                stable_values.append(after)
-        if i < 2 or i + 1 >= len(timed):
-            continue
-        speed_delta = abs(after[1] - before[1])
-        drop = (before[2] - after[2]) / before[2]
-        if (speed_delta <= max(1.0, before[1] * 0.04) and 0.12 <= drop <= 0.45
-                and after[3] <= before[3] * 0.9 and stable_ratio(timed[i - 2], before)
-                and stable_ratio(after, timed[i + 1])):
-            candidates.append({"before_ms": before[0], "elapsed_ms": after[0],
-                               "raw_drop_pct": 100 * drop, "speed_kmh": after[1]})
+    timed = [
+        (row.ms + row.delay, row.speed, row.raw, row.raw / row.speed)
+        if row.ms in usable_rpm and row.speed is not None and row.speed >= MIN_SPEED else None
+        for row in drive
+    ]
+    candidates = [
+        {"before_ms": before[0], "elapsed_ms": after[0], "raw_drop_pct": 100 * drop, "speed_kmh": after[1]}
+        for before, after, _, drop in ratio_transitions(timed, max_gap)
+    ]
+    stable_values = [
+        value for index, value in enumerate(timed)
+        if (index > 0 and stable_ratio(timed[index - 1], value, max_gap))
+        or (index + 1 < len(timed) and stable_ratio(value, timed[index + 1], max_gap))
+    ]
 
     groups = []
     for sample in sorted(stable_values, key=lambda item: item[3]):
@@ -340,7 +384,7 @@ def make_report(drive, reference, rpm_latency, max_gap, sample_tolerance, shift_
     if reference is None:
         return report
 
-    alignment, actual_gear, actual_rpm = reference
+    alignment, actual_gear, actual_rpm, _ = reference
     comparison = {"alignment": alignment, "offset_ms": reference_offset, "gear": None, "rpm": None,
                   "virtual_shift_timing": None, "raw_drop_timing": None}
     if actual_rpm is not None:
@@ -364,9 +408,153 @@ def make_report(drive, reference, rpm_latency, max_gap, sample_tolerance, shift_
     return report
 
 
+def reference_ratio_bands(times, gears, rpms, speeds, max_gap):
+    readings = defaultdict(list)
+    start = 0
+    for end in range(1, len(times) + 1):
+        if end < len(times) and gears[end] == gears[end - 1] and times[end] - times[end - 1] <= max_gap:
+            continue
+        step = gears[start]
+        if step is not None and times[end - 1] - times[start] >= 800:
+            for i in range(start, end):
+                if (times[start] + 300 <= times[i] <= times[end - 1] - 300
+                        and speeds[i] is not None and speeds[i] >= MIN_SPEED and rpms[i] is not None):
+                    readings[step].append(rpms[i] / speeds[i])
+        start = end
+
+    return [
+        {"gear": step, "rows": len(values), "median_rpm_per_kmh": median(values),
+         "cv_pct": 100 * pstdev(values) / mean(values)}
+        for step, values in sorted(readings.items()) if len(values) >= 5
+    ]
+
+
+def compare_reference_ratio_changes(times, gears, rpms, speeds, bands, max_gap, tolerance):
+    gear_events, gear_spans = shifts_and_spans(zip(times, gears), max_gap)
+    # A 100 Hz capture is often oversampled for this comparison. Keep the original
+    # gear timing while sampling the ratio on a roughly 100 ms grid.
+    ratios = []
+    last_time = times[0] - 100
+    for ms, rpm, speed in zip(times, rpms, speeds):
+        if ms - last_time < 100:
+            continue
+        ratios.append((ms, speed, rpm, rpm / speed) if rpm is not None and speed is not None
+                      and speed >= MIN_SPEED else None)
+        last_time = ms
+    changes = ratio_transitions(ratios, max_gap, allow_rise=True)
+    steadies = {row["gear"]: row["median_rpm_per_kmh"] for row in bands if row["cv_pct"] <= 8}
+    span_starts = [start for start, _ in gear_spans]
+    candidates = []
+    for step in gear_events:
+        old, new = steadies.get(step.old), steadies.get(step.new)
+        index = bisect_right(span_starts, step.before_ms) - 1
+        eligible = []
+        if old is not None and new is not None and abs(new - old) >= old * 0.1 and index >= 0:
+            start, end = gear_spans[index]
+            for i, (before, after, direction, _) in enumerate(changes):
+                if (start <= before[0] <= after[0] <= end and abs(step.ms - after[0]) <= tolerance
+                        and direction * (new - old) > 0
+                        and abs(before[3] - old) <= old * 0.1
+                        and abs(after[3] - new) <= new * 0.1):
+                    eligible.append(i)
+        candidates.append(eligible)
+
+    uses = defaultdict(int)
+    for eligible in candidates:
+        for i in eligible:
+            uses[i] += 1
+    matches = []
+    for step, eligible in zip(gear_events, candidates):
+        if len(eligible) == 1 and uses[eligible[0]] == 1:
+            before, after, _, _ = changes[eligible[0]]
+            matches.append({"gear": [step.old, step.new], "gear_window_ms": [step.before_ms, step.ms],
+                            "ratio_window_ms": [before[0], after[0]],
+                            "gear_minus_ratio_ms": step.ms - after[0],
+                            "difference_bounds_ms": [step.before_ms - after[0], step.ms - before[0]]})
+    return {"gear_events": len(gear_events), "ratio_candidates": len(changes),
+            "unresolved_events": len(gear_events) - len(matches), "matches": matches,
+            "median_gear_minus_ratio_ms": median(m["gear_minus_ratio_ms"] for m in matches) if matches else None}
+
+
+def analyze_reference(path, *, max_gap_ms=DEFAULT_GAP, shift_tolerance_ms=DEFAULT_SHIFT_TOLERANCE):
+    if min(max_gap_ms, shift_tolerance_ms) <= 0:
+        raise ValueError("간격과 허용 오차는 양수여야 합니다")
+    clock, times, gears, rpms, speeds, flags = reference_columns(path, relative_first=True)
+    if gears is None or rpms is None or speeds is None:
+        raise ValueError("--reference-only에는 단수, RPM과 speed_kmh 열이 모두 필요합니다")
+    first = times[0]
+    times = [ms - first for ms in times]
+    bands = reference_ratio_bands(times, gears, rpms, speeds, max_gap_ms)
+    return {"schema_version": 1, "mode": "reference_only", "clock_column": clock, "rows": len(times),
+            "rpm_rows": sum(rpm is not None for rpm in rpms), "ratio_sampling_target_ms": 100,
+            "rpm_flag_counts": flags, "gear_ratios": bands,
+            "ratio_vs_gear": compare_reference_ratio_changes(times, gears, rpms, speeds, bands,
+                                                            max_gap_ms, shift_tolerance_ms)}
+
+
+def interpolated_speed(points, times, ms, max_gap):
+    i = bisect_left(times, ms)
+    if i < len(times) and times[i] == ms:
+        return points[i][1]
+    if i == 0 or i == len(times):
+        return None
+    before, after = points[i - 1:i + 1]
+    if before[1] is None or after[1] is None or after[0] - before[0] > max_gap:
+        return None
+    fraction = (ms - before[0]) / (after[0] - before[0])
+    return before[1] + fraction * (after[1] - before[1])
+
+
+def estimate_speed_offset(drive, reference_speed, radius, max_gap):
+    if not reference_speed:
+        return {"status": "missing_reference_speed"}
+    ref_times = [ms for ms, _ in reference_speed]
+    samples = [(row.ms, row.speed) for row in drive if row.speed is not None
+               and ref_times[0] + radius <= row.ms <= ref_times[-1] - radius]
+    if len(samples) < 12 or samples[-1][0] - samples[0][0] < 2000:
+        return {"status": "insufficient_overlap"}
+    samples = samples[::max(1, math.ceil(len(samples) / 300))]
+    if max(speed for _, speed in samples) - min(speed for _, speed in samples) < 8:
+        return {"status": "insufficient_variation"}
+
+    offsets = sorted({-radius, 0, radius, *range(-radius, radius, SPEED_OFFSET_STEP_MS)})
+    scores = []
+    for offset in offsets:
+        errors = []
+        for ms, speed in samples:
+            actual = interpolated_speed(reference_speed, ref_times, ms - offset, max_gap)
+            if actual is not None:
+                errors.append(abs(speed - actual))
+        if len(errors) >= max(12, math.ceil(0.85 * len(samples))):
+            scores.append((mean(errors), offset, len(errors)))
+    if not scores:
+        return {"status": "insufficient_overlap"}
+    error, offset, count = min(scores, key=lambda row: (row[0], abs(row[1])))
+    alternative = min((candidate for candidate, other, _ in scores if abs(other - offset) >= 150), default=None)
+    result = {"candidate_ms": offset, "mae_kmh": error, "rows": count,
+              "alternative_mae_kmh": alternative, "step_ms": SPEED_OFFSET_STEP_MS}
+    if abs(offset) >= radius - SPEED_OFFSET_STEP_MS:
+        return {**result, "status": "search_boundary"}
+    if error > 2.5:
+        return {**result, "status": "poor_agreement"}
+    if alternative is None or alternative - error < 0.2:
+        return {**result, "status": "ambiguous"}
+    return {**result, "status": "applied"}
+
+
+def shift_reference(reference, offset):
+    alignment, gears, rpms, speeds = reference
+
+    def shift(series):
+        return [(ms + offset, value) for ms, value in series] if series is not None else None
+
+    return alignment, shift(gears), shift(rpms), shift(speeds)
+
+
 def analyze(drive_path, reference_path=None, *, reference_offset_ms=0, drive_start_wall_ms=None,
             rpm_latency_ms=DEFAULT_RPM_LATENCY, max_gap_ms=DEFAULT_GAP,
-            sample_tolerance_ms=DEFAULT_SAMPLE_TOLERANCE, shift_tolerance_ms=DEFAULT_SHIFT_TOLERANCE):
+            sample_tolerance_ms=DEFAULT_SAMPLE_TOLERANCE, shift_tolerance_ms=DEFAULT_SHIFT_TOLERANCE,
+            auto_speed_offset_ms=None):
     if min(rpm_latency_ms, max_gap_ms, sample_tolerance_ms, shift_tolerance_ms) <= 0:
         raise ValueError("지연·간격·허용 오차는 양수여야 합니다")
     if drive_start_wall_ms is not None and drive_start_wall_ms < 0:
@@ -374,8 +562,20 @@ def analyze(drive_path, reference_path=None, *, reference_offset_ms=0, drive_sta
     drive = read_drive(drive_path)
     reference = None if reference_path is None else read_reference(
         reference_path, drive_path, drive, drive_start_wall_ms, reference_offset_ms, sample_tolerance_ms)
-    return make_report(drive, reference, rpm_latency_ms, max_gap_ms, sample_tolerance_ms,
-                       shift_tolerance_ms, reference_offset_ms)
+    speed_alignment = None
+    if auto_speed_offset_ms is not None:
+        if reference is None or not 150 <= auto_speed_offset_ms <= 60_000:
+            raise ValueError("자동 시각 보정에는 참조 CSV와 150~60000 ms 탐색 폭이 필요합니다")
+        speed_alignment = estimate_speed_offset(drive, reference[3], auto_speed_offset_ms, max_gap_ms)
+        if speed_alignment["status"] == "applied":
+            correction = speed_alignment["candidate_ms"]
+            reference = shift_reference(reference, correction)
+            reference_offset_ms += correction
+    report = make_report(drive, reference, rpm_latency_ms, max_gap_ms, sample_tolerance_ms,
+                         shift_tolerance_ms, reference_offset_ms)
+    if speed_alignment is not None:
+        report["reference"]["speed_alignment"] = speed_alignment
+    return report
 
 
 def display(value):
@@ -402,6 +602,10 @@ def print_summary(report):
         print("기준 단수·RPM CSV가 있어야 불일치율과 단위 추정치를 계산할 수 있습니다.")
         return
     print("참조 정렬", ref["alignment"], f"(참조에 {ref['offset_ms']:+d} ms)")
+    if "speed_alignment" in ref:
+        trial = ref["speed_alignment"]
+        print(f"차속 자동 보정 {trial['status']} · 후보 오프셋 {display(trial.get('candidate_ms'))} ms"
+              f" · 차속 평균 절대 오차 {display(trial.get('mae_kmh'))} km/h")
     if ref["alignment"] == "filename_epoch_approximate":
         print("파일명 시각을 사용했습니다. 두 기록 장치의 시계 차는 별도로 보정하세요.")
     if ref["gear"] is not None:
@@ -415,27 +619,57 @@ def print_summary(report):
         print(f"참조 RPM {rpm['paired_rows']}행 · 배율 {display(fit['slope'] if fit else None)} · R² {display(fit['r_squared'] if fit else None)}")
 
 
+def print_reference_summary(report):
+    print(f"참조 CSV {report['rows']}행 · RPM {report['rpm_rows']}행"
+          f" · 기록된 RPM 플래그 {report['rpm_flag_counts']}")
+    for row in report["gear_ratios"]:
+        print(f"  {row['gear']}단 | RPM÷km/h 중앙값 {row['median_rpm_per_kmh']:.2f}"
+              f" | 변동계수 {row['cv_pct']:.2f}% | {row['rows']}행")
+    timing = report["ratio_vs_gear"]
+    print(f"단수 변화 {timing['gear_events']}건 중 비율 변화와 대응 {len(timing['matches'])}건"
+          f" · 단수 신호−비율 변화 중앙값 {display(timing['median_gear_minus_ratio_ms'])} ms")
+    for event in timing["matches"]:
+        low, high = event["difference_bounds_ms"]
+        print(f"  {event['gear'][0]}→{event['gear'][1]}단"
+              f" | {event['gear_minus_ratio_ms']:+d} ms | 표본 구간 {low:+d}~{high:+d} ms")
+    print("시차 기준은 RPM÷차속 변화입니다. 클러치 체결 시각은 직접 관측하지 않았습니다.")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("drive_csv", type=Path, help="TM Lab에서 기록한 drive-*.csv")
+    parser.add_argument("drive_csv", type=Path, nargs="?", help="TM Lab에서 기록한 drive-*.csv")
+    parser.add_argument("--reference-only", type=Path, metavar="CSV", help="comma 참조 CSV만 진단")
     parser.add_argument("--reference", type=Path, help="독립적으로 수집해 디코딩한 단수 또는 RPM CSV")
     parser.add_argument("--reference-offset-ms", type=int, default=0, help="참조 시각에 더할 밀리초")
     parser.add_argument("--drive-start-wall-ms", type=int, help="주행 elapsed_ms=0의 UNIX 시각")
+    parser.add_argument("--auto-speed-offset-ms", type=int, metavar="RADIUS",
+                        help="참조 시각에 더할 값을 차속으로 탐색하는 범위(±ms)")
     parser.add_argument("--rpm-latency-ms", type=int, default=DEFAULT_RPM_LATENCY)
     parser.add_argument("--max-gap-ms", type=int, default=DEFAULT_GAP)
     parser.add_argument("--sample-tolerance-ms", type=int, default=DEFAULT_SAMPLE_TOLERANCE)
     parser.add_argument("--shift-tolerance-ms", type=int, default=DEFAULT_SHIFT_TOLERANCE)
     parser.add_argument("--json", action="store_true", help="전체 측정과 사건 목록을 JSON으로 출력")
     args = parser.parse_args()
+    if args.reference_only and (args.drive_csv or args.reference or args.auto_speed_offset_ms is not None
+                                or args.reference_offset_ms or args.drive_start_wall_ms is not None):
+        parser.error("--reference-only는 비교할 주행 CSV와 시각 보정 옵션 없이 사용하세요")
+    if args.reference_only is None and args.drive_csv is None:
+        parser.error("주행 CSV 또는 --reference-only CSV가 필요합니다")
     try:
-        report = analyze(args.drive_csv, args.reference, reference_offset_ms=args.reference_offset_ms,
-                         drive_start_wall_ms=args.drive_start_wall_ms, rpm_latency_ms=args.rpm_latency_ms,
-                         max_gap_ms=args.max_gap_ms, sample_tolerance_ms=args.sample_tolerance_ms,
-                         shift_tolerance_ms=args.shift_tolerance_ms)
+        if args.reference_only:
+            report = analyze_reference(args.reference_only, max_gap_ms=args.max_gap_ms,
+                                       shift_tolerance_ms=args.shift_tolerance_ms)
+        else:
+            report = analyze(args.drive_csv, args.reference, reference_offset_ms=args.reference_offset_ms,
+                             drive_start_wall_ms=args.drive_start_wall_ms, rpm_latency_ms=args.rpm_latency_ms,
+                             max_gap_ms=args.max_gap_ms, sample_tolerance_ms=args.sample_tolerance_ms,
+                             shift_tolerance_ms=args.shift_tolerance_ms, auto_speed_offset_ms=args.auto_speed_offset_ms)
     except (ValueError, OSError, csv.Error) as error:
         parser.exit(2, f"{error}\n")
     if args.json:
         print(json.dumps(report, ensure_ascii=False, allow_nan=False, indent=2))
+    elif args.reference_only:
+        print_reference_summary(report)
     else:
         print_summary(report)
 

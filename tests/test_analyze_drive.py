@@ -8,6 +8,7 @@ from tempfile import TemporaryDirectory
 import unittest
 
 from tools.analyze_drive import Shift, analyze, compare_shifts
+from tools import analyze_drive
 
 HEADER = ("elapsed_ms", "speed_kmh", "pedal_input", "virtual_rpm", "virtual_gear",
           "eng_speed_raw", "rpm_call_ms", "rpm_read_delay_ms")
@@ -134,10 +135,93 @@ class DriveAnalysisTest(unittest.TestCase):
         report = analyze(self.drive, rpm_latency_ms=300)
         self.assertEqual(report["sample_quality"]["late_or_slow_rpm_rows"], 1)
 
+    def test_two_interval_rpm_drop_is_counted_once_and_keeps_the_bracket(self):
+        for reduction in (0.14, 0.17, 0.20, 0.27, 0.33, 0.39):
+            factors = [1, 1, 1, 1, 1 - reduction / 2, *([1 - reduction] * 5)]
+            rows = [(*row[:5], round(6400 * factor), *row[6:])
+                    for row, factor in zip(self.rows, factors)]
+            save(self.drive, HEADER, rows)
+            with self.subTest(reduction=reduction):
+                drop, = analyze(self.drive)["rpm_drop_candidates"]
+                self.assertEqual((drop["before_ms"], drop["elapsed_ms"]), (615, 1015))
+
+    def test_four_interval_drop_inside_time_limit(self):
+        factors = [1, 1, 1, 1, .925, .85, .775, .7, .7, .7]
+        save(self.drive, HEADER, [(*r[:5], 6400 * factor, *r[6:]) for r, factor in zip(self.rows, factors)])
+        drop, = analyze(self.drive)["rpm_drop_candidates"]
+        self.assertEqual((drop["before_ms"], drop["elapsed_ms"]), (615, 1415))
+
+    def test_transient_rpm_spike_and_missing_sample_are_rejected(self):
+        for factors in ([1, 1, 1, 1, 0.82, 1.02, 1, 1, 1, 1],
+                        [1, 1, 1, 1, None, 0.78, 0.78, 0.78, 0.78, 0.78]):
+            save(self.drive, HEADER, [(*r[:5], None if factor is None else 6400 * factor, *r[6:])
+                                      for r, factor in zip(self.rows, factors)])
+            self.assertEqual(analyze(self.drive)["rpm_drop_candidates"], [])
+
+    def test_reference_only_measures_ratio_step_relative_to_lvr(self):
+        rows = [(i * 100, 6 if i < 21 else 7, 1750 if i < 19 else 1400, 70, i % 2)
+                for i in range(42)]
+        save(self.reference, ("elapsed_ms", "LVR11.CF_Lvr_GearInf",
+                              "TCU_DCT13.Cluster_Engine_RPM", "speed_kmh", "rpm_can_flag"), rows)
+        report = analyze_drive.analyze_reference(self.reference)
+        self.assertEqual([r["gear"] for r in report["gear_ratios"]], [6, 7])
+        self.assertEqual([r["median_rpm_per_kmh"] for r in report["gear_ratios"]], [25, 20])
+        transition, = report["ratio_vs_gear"]["matches"]
+        self.assertEqual(transition["gear_minus_ratio_ms"], 200)
+        self.assertEqual(transition["ratio_window_ms"], [1800, 1900])
+        self.assertEqual(report["rpm_flag_counts"], {"0": 21, "1": 21})
+
+    def test_reference_only_sparse_rpm_does_not_invent_a_delay(self):
+        save(self.reference, ("elapsed_ms", "gear", "rpm", "speed_kmh"),
+             [(i * 100, 6 if i < 20 else 7, 1600 if i in (4, 38) else "", 70) for i in range(42)])
+        report = analyze_drive.analyze_reference(self.reference)
+        self.assertEqual(report["gear_ratios"], [])
+        self.assertEqual(report["ratio_vs_gear"]["matches"], [])
+        self.assertEqual(report["ratio_vs_gear"]["unresolved_events"], 1)
+
+    def test_speed_alignment_finds_signed_offset(self):
+        def speed(i):
+            return 24 + (i % 17) ** 1.55 / 2 + min(i, 73) / 3
+
+        trace = [(i * 1000, speed(i), .2, 1800, 4, 4000, 0, 0) for i in range(45)]
+        save(self.drive, HEADER, trace)
+        save(self.reference, ("elapsed_ms", "gear", "speed_kmh"),
+             [(r[0] + 350, 4, r[1]) for r in trace])
+        report = analyze(self.drive, self.reference, max_gap_ms=1100, auto_speed_offset_ms=1000)
+        self.assertEqual(report["reference"]["speed_alignment"]["status"], "applied")
+        self.assertEqual(report["reference"]["offset_ms"], -350)
+
+    def test_periodic_speed_does_not_choose_between_tied_offsets(self):
+        trace = [(i * 200, 30 + abs((i % 20) - 10) * 3, .2, 1800, 4, 4000, 0, 0)
+                 for i in range(120)]
+        save(self.drive, HEADER, trace)
+        save(self.reference, ("elapsed_ms", "gear", "speed_kmh"),
+             [(r[0], 4, r[1]) for r in trace])
+        comparison = analyze(self.drive, self.reference, auto_speed_offset_ms=6000)["reference"]
+        self.assertEqual(comparison["speed_alignment"]["status"], "ambiguous")
+        self.assertEqual(comparison["offset_ms"], 0)
+
+    def test_flat_speed_does_not_change_manual_offset(self):
+        trace = [(i * 200, 60, .2, 1800, 4, 4000, 0, 0) for i in range(60)]
+        save(self.drive, HEADER, trace)
+        save(self.reference, ("elapsed_ms", "gear", "speed_kmh"),
+             [(r[0] + 300, 4, 60) for r in trace])
+        report = analyze(self.drive, self.reference, reference_offset_ms=75, auto_speed_offset_ms=800)
+        self.assertEqual(report["reference"]["speed_alignment"]["status"], "insufficient_variation")
+        self.assertEqual(report["reference"]["offset_ms"], 75)
+
     def test_duplicate_or_reversed_clock_is_rejected(self):
         save(self.drive, HEADER, [self.rows[1], self.rows[0]])
         with self.assertRaisesRegex(ValueError, "elapsed_ms"):
             analyze(self.drive)
+
+    def test_reference_only_cli_runs_without_a_drive_csv(self):
+        save(self.reference, ("elapsed_ms", "gear", "rpm", "speed_kmh"),
+             [(i * 100, 6, 1750, 70) for i in range(21)])
+        tool = Path(__file__).resolve().parents[1] / "tools" / "analyze_drive.py"
+        command = subprocess.run([sys.executable, str(tool), "--reference-only", str(self.reference), "--json"],
+                                 capture_output=True, text=True, check=True)
+        self.assertEqual(json.loads(command.stdout)["gear_ratios"][0]["median_rpm_per_kmh"], 25)
 
     def test_cli_json_is_machine_readable(self):
         tool = Path(__file__).resolve().parents[1] / "tools" / "analyze_drive.py"
