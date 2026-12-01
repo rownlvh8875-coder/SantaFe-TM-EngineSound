@@ -7,7 +7,7 @@ import sys
 from tempfile import TemporaryDirectory
 import unittest
 
-from tools.analyze_drive import Shift, analyze, compare_shifts
+from tools.analyze_drive import DriveRow, Shift, analyze, compare_shifts, estimate_speed_offset
 from tools import analyze_drive
 
 HEADER = ("elapsed_ms", "speed_kmh", "pedal_input", "virtual_rpm", "virtual_gear",
@@ -145,6 +145,24 @@ class DriveAnalysisTest(unittest.TestCase):
                 drop, = analyze(self.drive)["rpm_drop_candidates"]
                 self.assertEqual((drop["before_ms"], drop["elapsed_ms"]), (615, 1015))
 
+    def test_gradual_rpm_drops_during_steady_acceleration(self):
+        # 0.9 km/h per 200 ms corresponds to 4.5 km/h/s.
+        noise = (0.005, -0.01, 0.01, -0.003, 0.014, -0.014, 0.003, -0.011, 0.01, 0)
+        for intervals in (2, 3, 4):
+            for with_noise in (False, True):
+                for reduction in (0.24, 0.30, 0.36):
+                    rows = []
+                    for i, row in enumerate(self.rows):
+                        speed = 22.3 + i * 0.9
+                        phase = min(1, max(0, i - 3) / intervals)
+                        rpm = 85 * speed * (1 - reduction * phase) * (1 + (noise[i] if with_noise else 0))
+                        rows.append((row[0], speed, *row[2:5], rpm, *row[6:]))
+                    save(self.drive, HEADER, rows)
+                    with self.subTest(intervals=intervals, reduction=reduction, noisy=with_noise):
+                        drop, = analyze(self.drive)["rpm_drop_candidates"]
+                        self.assertEqual(drop["before_ms"], 615)
+                        self.assertEqual(drop["elapsed_ms"], 615 + intervals * 200)
+
     def test_four_interval_drop_inside_time_limit(self):
         factors = [1, 1, 1, 1, .925, .85, .775, .7, .7, .7]
         save(self.drive, HEADER, [(*r[:5], 6400 * factor, *r[6:]) for r, factor in zip(self.rows, factors)])
@@ -190,6 +208,39 @@ class DriveAnalysisTest(unittest.TestCase):
         report = analyze(self.drive, self.reference, max_gap_ms=1100, auto_speed_offset_ms=1000)
         self.assertEqual(report["reference"]["speed_alignment"]["status"], "applied")
         self.assertEqual(report["reference"]["offset_ms"], -350)
+
+    def test_speed_alignment_accounts_for_scale_as_well_as_offset(self):
+        # Non-repeating acceleration and braking give observable timing markers.
+        states = (26, 35, 50, 67, 55, 39, 47, 70, 65, 48, 54)
+        trace = []
+        for i in range((len(states) - 1) * 20):
+            segment, within = divmod(i, 20)
+            speed = states[segment] + (states[segment + 1] - states[segment]) * within / 20
+            trace.append((i * 200, speed, .2, 1800, 4, 4000, 0, 0))
+        save(self.drive, HEADER, trace)
+        for delay, scale in ((400, 1.02), (400, 1.04), (-700, 0.97), (-700, 1.04)):
+            # Use UNIX milliseconds so reference samples can precede drive elapsed=0.
+            save(self.reference, ("wall_ms", "gear", "speed_kmh"),
+                 [(EPOCH + row[0] + delay, 4, row[1] * scale) for row in trace])
+            with self.subTest(delay=delay, scale=scale):
+                reference = analyze(self.drive, self.reference, auto_speed_offset_ms=1200)["reference"]
+                self.assertEqual(reference["speed_alignment"]["status"], "applied")
+                self.assertEqual(reference["offset_ms"], -delay)
+                self.assertAlmostEqual(reference["speed_alignment"]["reference_speed_gain"], 1 / scale, places=6)
+
+        save(self.reference, ("wall_ms", "gear", "speed_kmh"),
+             [(EPOCH + row[0] + 400, 4, row[1] * 1.30) for row in trace])
+        report = analyze(self.drive, self.reference, reference_offset_ms=25, auto_speed_offset_ms=1200)
+        self.assertEqual(report["reference"]["speed_alignment"]["status"], "gain_out_of_range")
+        self.assertEqual(report["reference"]["offset_ms"], 25)
+
+    def test_weak_ramp_does_not_apply_the_scale_induced_wrong_offset(self):
+        rows = [DriveRow(i * 200, 22 + 0.4 * i, 4, 4000, 0, 0, None) for i in range(34)]
+        speeds = [(row.ms + 400, row.speed * 1.02) for row in rows]
+        result = estimate_speed_offset(rows, speeds, 1200, 450)
+        # The old unscaled comparison applied -100 ms on this trace.
+        self.assertEqual(result["candidate_ms"], -400)
+        self.assertEqual(result["status"], "ambiguous")
 
     def test_periodic_speed_does_not_choose_between_tied_offsets(self):
         trace = [(i * 200, 30 + abs((i % 20) - 10) * 3, .2, 1800, 4, 4000, 0, 0)
