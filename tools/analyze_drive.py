@@ -20,6 +20,7 @@ DEFAULT_SAMPLE_TOLERANCE = 150
 DEFAULT_SHIFT_TOLERANCE = 600
 MAX_TRANSITION_MS = 900
 SPEED_OFFSET_STEP_MS = 25
+MIN_SPEED_GAIN, MAX_SPEED_GAIN = 0.9, 1.1
 
 
 @dataclass(frozen=True)
@@ -222,9 +223,14 @@ def ratio_transitions(timed, max_gap, *, allow_rise=False):
 
         for end in range(start + 1, len(timed) - 1):
             last, after = timed[end - 1:end + 1]
-            if not contiguous(last, after, max_gap) or after[0] - before[0] > MAX_TRANSITION_MS:
+            if not contiguous(last, after, max_gap):
                 break
-            if abs(after[1] - before[1]) > max(1.0, before[1] * 0.04):
+            elapsed = after[0] - before[0]
+            if elapsed > MAX_TRANSITION_MS:
+                break
+            # Limit the rate of road-speed change, including across a multi-sample shift.
+            speed_tolerance = max(1.0, before[1] * 0.04) * elapsed / 200
+            if abs(after[1] - before[1]) > speed_tolerance:
                 break
             if direction * (after[3] - last[3]) < -last[3] * 0.015:
                 break
@@ -519,19 +525,31 @@ def estimate_speed_offset(drive, reference_speed, radius, max_gap):
 
     offsets = sorted({-radius, 0, radius, *range(-radius, radius, SPEED_OFFSET_STEP_MS)})
     scores = []
+    sufficient_pairs = False
+    min_pairs = max(12, math.ceil(0.85 * len(samples)))
     for offset in offsets:
-        errors = []
+        pairs = []
         for ms, speed in samples:
             actual = interpolated_speed(reference_speed, ref_times, ms - offset, max_gap)
             if actual is not None:
-                errors.append(abs(speed - actual))
-        if len(errors) >= max(12, math.ceil(0.85 * len(samples))):
-            scores.append((mean(errors), offset, len(errors)))
+                pairs.append((speed, actual))
+        if len(pairs) < min_pairs:
+            continue
+        sufficient_pairs = True
+        denominator = math.fsum(actual * actual for _, actual in pairs)
+        if not denominator:
+            continue
+        # Fit a multiplicative scale through zero. An intercept would hide clock
+        # offsets during constant acceleration.
+        gain = math.fsum(speed * actual for speed, actual in pairs) / denominator
+        if MIN_SPEED_GAIN <= gain <= MAX_SPEED_GAIN:
+            error = mean(abs(speed - gain * actual) for speed, actual in pairs)
+            scores.append((error, offset, len(pairs), gain))
     if not scores:
-        return {"status": "insufficient_overlap"}
-    error, offset, count = min(scores, key=lambda row: (row[0], abs(row[1])))
-    alternative = min((candidate for candidate, other, _ in scores if abs(other - offset) >= 150), default=None)
-    result = {"candidate_ms": offset, "mae_kmh": error, "rows": count,
+        return {"status": "gain_out_of_range" if sufficient_pairs else "insufficient_overlap"}
+    error, offset, count, gain = min(scores, key=lambda row: (row[0], abs(row[1])))
+    alternative = min((candidate for candidate, other, _, _ in scores if abs(other - offset) >= 150), default=None)
+    result = {"candidate_ms": offset, "mae_kmh": error, "rows": count, "reference_speed_gain": gain,
               "alternative_mae_kmh": alternative, "step_ms": SPEED_OFFSET_STEP_MS}
     if abs(offset) >= radius - SPEED_OFFSET_STEP_MS:
         return {**result, "status": "search_boundary"}
@@ -604,8 +622,11 @@ def print_summary(report):
     print("참조 정렬", ref["alignment"], f"(참조에 {ref['offset_ms']:+d} ms)")
     if "speed_alignment" in ref:
         trial = ref["speed_alignment"]
+        gain = trial.get("reference_speed_gain")
         print(f"차속 자동 보정 {trial['status']} · 후보 오프셋 {display(trial.get('candidate_ms'))} ms"
               f" · 차속 평균 절대 오차 {display(trial.get('mae_kmh'))} km/h")
+        if gain is not None:
+            print(f"  참조 차속에 곱한 배율 {gain:.4f}")
     if ref["alignment"] == "filename_epoch_approximate":
         print("파일명 시각을 사용했습니다. 두 기록 장치의 시계 차는 별도로 보정하세요.")
     if ref["gear"] is not None:
