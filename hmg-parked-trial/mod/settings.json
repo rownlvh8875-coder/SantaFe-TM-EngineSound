@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "settings": [
+    {
+      "key": "trial",
+      "type": "choice",
+      "title": "정차 시험 선택",
+      "default": "off",
+      "options": [
+        { "value": "off", "title": "끔 · 다음 시험 준비" },
+        { "value": "mono", "title": "모노 4초 · 한 번 재생" },
+        { "value": "stereo", "title": "스테레오 4초 · 한 번 재생" }
+      ]
+    }
+  ]
+}

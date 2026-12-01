@@ -16,6 +16,8 @@ python3 -B test_helpers.py
 
 개인 빌드에 필요한 원본 APK와 JADX 조건, 실차 시험과 오류 판독은 [한국어 사용 설명서](README-ko.md)에 있습니다.
 
+HMG-API에서 블루투스 음악과 시험음을 비교하려면 [정차 동시 출력 시험 모드](hmg-parked-trial/README.md)의 USB 설치 순서를 따르세요.
+
 Python만 있으면 [주행 CSV 분석 도구](tools/analyze_drive.py)로 RPM 급락 후보와 가상 변속을 비교할 수 있습니다. 독립 단수·RPM CSV로 대조하는 방법은 [한국어 설명서](README-ko.md#pc에서-주행-csv-분석)에 있습니다.
 
 실차 로그에서 **1~8단**을 확인했습니다. 기어·RPM 참조 신호와 한계는 [싼타페 TM 습식 8단 DCT 주행 검증](README-ko.md#싼타페-tm-습식-8단-dct-주행-검증)에 정리했습니다.

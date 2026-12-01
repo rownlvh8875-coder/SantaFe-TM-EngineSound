@@ -1,0 +1,24 @@
+{
+  "id": "santafe-tm-bt-parked-trial",
+  "name": "싼타페 TM 정차 동시 출력 시험",
+  "version": "0.1.0",
+  "hmgapi": ">=1.1.0",
+  "description": "P단에서 블루투스 음악과 4초 시험음이 함께 들리는지 모노·스테레오 비교",
+  "system": {
+    "product": ["TMFL.KOR.", "TM_FL.KOR."],
+    "firmware": ["=260902"]
+  },
+  "live": true,
+  "services": [
+    {
+      "name": "parked-audio",
+      "jar": "parked-audio.jar",
+      "class": "kr.tm.bttrial.ParkedTrialService",
+      "user": "system",
+      "start": "android",
+      "restart": false
+    }
+  ],
+  "vehicle": { "read": ["power", "speed", "moving", "gear.park"] },
+  "usb": ["SantaFeBtTrial"]
+}
