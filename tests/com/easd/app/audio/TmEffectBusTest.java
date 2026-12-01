@@ -118,6 +118,37 @@ public final class TmEffectBusTest {
               "diagnostic gives build IDs plus observed base and mismatched aux owner");
     }
 
+    private static void verifyTakeoverCannotBeRearmed(boolean late, boolean rejected, boolean lostReply)
+            throws Exception {
+        Manager manager = new Manager();
+        install(new TmEffectBus(manager, "com.easd.app"));
+        manager.takeOver = !late;
+        manager.rejectStart = rejected;
+        manager.unknownStart = lostReply;
+
+        String stopped = TmEffectBus.open(null);
+        if (late) {
+            check(stopped.isEmpty(), "late takeover starts with healthy Bluetooth audio");
+            manager.current = manager.dynamic;
+            check(!TmEffectBus.healthy(), "health check sees late takeover");
+            TmEffectBus.close();
+        } else {
+            check(!stopped.isEmpty(), "opening detects takeover");
+        }
+        check(manager.starts == 1 && manager.ends == 1 && !manager.active, "takeover is cleaned up once");
+
+        // As on the head unit, the user can restore BT manually before trying the button.
+        manager.current = 15;
+        String retryMessage = retry();
+        String parkedTrialMessage = TmEffectBus.open(null);
+        retry();
+        TmEffectBus.open(null);
+        check(manager.starts == 1 && manager.creates == 1 && manager.current == 15 && manager.ends == 1,
+              "manual retry and parked test must not seize Bluetooth a second time");
+        check(retryMessage.contains("음악 소스") && !retryMessage.contains("재시도 준비")
+                && parkedTrialMessage.contains("음악 소스"), "stop reason survives cleanup and retry");
+    }
+
     private static void verifyMissingOemIsCached() throws Exception {
         install(null);
         final int[] lookups = {0};
@@ -181,6 +212,10 @@ public final class TmEffectBusTest {
         bus = new TmEffectBus(m, "com.easd.app"); rejected(bus);
         TmEffectBus.event("onBtVoiceEnd"); bus.acquire(); bus.release();
         verifyManualRecovery();
+        verifyTakeoverCannotBeRearmed(false, false, false);
+        verifyTakeoverCannotBeRearmed(false, true, false);
+        verifyTakeoverCannotBeRearmed(false, false, true);
+        verifyTakeoverCannotBeRearmed(true, false, false);
         verifyMissingOemIsCached();
         System.out.println("TM effect lease, manual recovery and absent OEM diagnostics passed");
     }

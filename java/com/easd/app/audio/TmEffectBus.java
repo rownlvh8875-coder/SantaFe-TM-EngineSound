@@ -9,6 +9,7 @@ import java.lang.reflect.Method;
 /** Local experimental route for the Santa Fe TM. OEM channel IDs and Android stream IDs differ. */
 public final class TmEffectBus {
     static final int BASE = 15, CHANNEL = 4, GROUP = 64;
+    private static final String SOURCE_TAKEOVER = "BT MIX 중지: 보조 채널이 음악 소스를 점유함 · 앱 재시작 전까지 잠김";
     private static final String RESTART = " · BT MIX 재시도 또는 앱 재시작 필요";
     private static final int[] PRIORITY_SLOTS = {2, 3, 7, 10, 57, 69, 70};
     private static final String[] VOICES = {"NavigationVoice", "Tts", "Vui", "Ring", "BtVoice",
@@ -24,7 +25,7 @@ public final class TmEffectBus {
     private final Method current, stack, create, params, update, begin, end;
     private final Method name, channel, group, muteMain, muteTts, force;
     private final Method setGroup, setMuteMain, setMuteTts, setForce;
-    private boolean uncertainAllocation, attempted, confirmed, restricted, ownerLost;
+    private boolean uncertainAllocation, attempted, confirmed, restricted, ownerLost, tookMain;
     private int slot = -1;
 
     TmEffectBus(Object manager, String owner) throws Exception {
@@ -131,6 +132,7 @@ public final class TmEffectBus {
     public static synchronized String status() {
         if (!unsupported.isEmpty()) return unsupported;
         if (bus == null || !bus.isQuarantined()) return detail;
+        if (bus.tookMain) return SOURCE_TAKEOVER;
         String hint = bus.ownerLost || bus.slot < 0 ? " · 앱 재시작 필요" : RESTART;
         return detail + hint;
     }
@@ -139,6 +141,7 @@ public final class TmEffectBus {
     public static synchronized String requestRetry() {
         if (!unsupported.isEmpty()) return unsupported;
         if (bus != null && bus.isQuarantined()) {
+            if (bus.tookMain) return SOURCE_TAKEOVER;
             try {
                 normalAndroidAudio();
                 bus.rearm();
@@ -306,6 +309,9 @@ public final class TmEffectBus {
             result = begin.invoke(manager, slot);
         } catch (Exception unknownStart) {
             restricted = true;
+            // An OEM call can throw after taking the main source. Read it before cleanup removes it.
+            try { selectedSource(); }
+            catch (Exception | LinkageError ignored) { }
             throw unknownStart;
         }
         if (!Boolean.TRUE.equals(result)) {
@@ -329,6 +335,7 @@ public final class TmEffectBus {
             throw uncertainSource;
         }
         if (slot >= 0 && selected == slot) {
+            tookMain = true;
             restricted = true;
             throw new IllegalStateException("보조 채널이 음악 소스를 점유함");
         }
