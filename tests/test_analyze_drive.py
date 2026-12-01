@@ -63,6 +63,18 @@ class DriveAnalysisTest(unittest.TestCase):
         self.assertAlmostEqual(reference["rpm"]["fit"]["slope"], 0.25)
         self.assertAlmostEqual(reference["rpm"]["fit"]["r_squared"], 1.0)
 
+    def test_tm_8dct_reference_columns_keep_forward_gears_and_decoded_rpm(self):
+        readings = [0, 14, 9, 2, 3, 3, 8, 8, 8, 8]
+        save(self.reference, ("elapsed_ms", "LVR11.CF_Lvr_GearInf",
+                              "TCU_DCT13.Cluster_Engine_RPM"), [
+            (row[0], actual, row[5] / 4)
+            for row, actual in zip(self.rows, readings)
+        ])
+        report = analyze(self.drive, self.reference)["reference"]
+        self.assertEqual(report["gear"]["compared_rows"], 7)
+        self.assertEqual(report["gear"]["mismatched_rows"], 5)
+        self.assertAlmostEqual(report["rpm"]["fit"]["slope"], 0.25)
+
     def test_explicit_wall_clock_overrides_filename(self):
         save(self.drive, (*HEADER, "wall_ms"), [(*row, EPOCH + 3000 + row[0]) for row in self.rows])
         save(self.reference, ("wall_ms", "gear"), [

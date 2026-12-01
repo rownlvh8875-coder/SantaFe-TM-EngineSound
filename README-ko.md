@@ -1,6 +1,6 @@
 # e-ASD 1.33.0 싼타페 TM 시험판
 
-한국형 더 뉴 싼타페 TM 디젤 · 헤드유닛 V039.001.260902. 차주가 블루투스 음악을 재생하고 e-ASD를 NAVI에서 MEDIA로 바꾸었을 때 배기음이 들렸고 두 소리의 동시 재생은 확인하지 못했습니다. 이 시험판은 e-ASD 1.33.0의 실제 재생 서비스, 오디오 출력 선택, 변속 계산을 수정한 별도 Android 앱입니다.
+한국형 더 뉴 싼타페 TM 2.2 디젤(습식 8단 DCT) · 헤드유닛 V039.001.260902. 차주가 블루투스 음악을 재생하고 e-ASD를 NAVI에서 MEDIA로 바꾸었을 때 배기음이 들렸고 두 소리의 동시 재생은 확인하지 못했습니다. 이 시험판은 e-ASD 1.33.0의 실제 재생 서비스, 오디오 출력 선택, 변속 계산을 수정한 별도 Android 앱입니다.
 
 ## 차주용
 
@@ -54,7 +54,19 @@ profile=tm_mono
 
 샘플 간격은 최소 200 ms입니다. 장치에서 읽기가 밀리면 틱을 기다리게 하는 대신 행 간격이 벌어지거나 RPM 칸이 빕니다. 별도로 기록한 계기판 회전수와 비교해 값의 배율, 갱신 간격과 지연을 확인할 수 있습니다. 실제 변속 시각 오차나 일치율을 구할 때는 같은 시각대의 독립적인 체결 단수 기록이 필요합니다.
 
-기존 싼타페 스캔 5개에서 `getGearPosition()`, `getGearType()`, `getGearPStatus()`, `tmu.getEngSpeed()`를 확인했습니다. 앞의 세 메서드는 레버 위치·종류 또는 P 상태 후보입니다. 실제 체결 단수 getter는 확인되지 않았습니다. opendbc의 현대 공용 정의에는 `EMS11.N`(0.25 rpm), `EMS11.VS`(km/h), `EMS12.PV_AV_CAN`(%), `TCU12.CUR_GR`(현재 단수)가 있습니다. 싼타페 TM 디젤의 버스에 해당 메시지가 존재하는지는 실측이 필요합니다. 현재 소리는 차량 RPM과 모두 독립인 기존 가상 모델로 냅니다. [opendbc 정의](https://github.com/commaai/opendbc/blob/master/opendbc/dbc/generator/hyundai/hyundai_can.dbc)
+기존 싼타페 헤드유닛 신호 목록에는 `getGearPosition()`, `getGearType()`, `getGearPStatus()`, `tmu.getEngSpeed()`가 있습니다. TM Lab은 헤드유닛에서 RPM 원시값을 기록하며, 소리는 가상 모델로 계산합니다. 헤드유닛에서 직접 실제 체결 단수를 읽는 경로는 미확인입니다.
+
+## 싼타페 TM 습식 8단 DCT 주행 검증
+
+현대차는 더 뉴 싼타페 Smartstream D2.2에 습식 8단 DCT를 적용했습니다. 검토한 comma 로그의 차량 식별값은 `HYUNDAI_SANTA_FE_2022`입니다. [현대차 국내 제원](https://www.hyundai.com/kr/ko/brand/brandstory/heritage/2021-santafe) · [현대차 파워트레인 자료](https://www.hyundai.news/uk/articles/press-releases/hyundai-motor-reveals-powertrain-details-and-features-of-new-santa-fe.html)
+
+| 항목 | 로그에서 확인한 내용 |
+|---|---|
+| 전진 단수 | 한 구간에서 `CarState.gearStep`의 1~8단을 모두 확인했습니다. 다른 구간에서는 약 90~106 km/h에서 8단이 약 33.3초 연속 기록됐습니다. 같은 구간의 원본 CAN `LVR11.CF_Lvr_GearInf`에도 값 8이 있었습니다. |
+| RPM | 원본 CAN의 `TCU_DCT13.Cluster_Engine_RPM`은 RPM 후보입니다. 검토한 구간의 `CarState.engineRpm`은 0이었고, `EMS11` 및 `TCU12`는 원본 프레임에서 확인되지 않았습니다. 계기판 값과의 대조는 미완료입니다. |
+| 변속음 동기화 | `LVR11`의 전진 1~8단을 비교 기준으로 사용할 수 있습니다. 가상 변속 오차와 `getEngSpeed()` 환산 배율은 같은 주행의 TM Lab CSV와 참조 로그가 있어야 계산할 수 있습니다. |
+
+comma의 `qlog`는 차 상태를 약 10 Hz로 기록하고 원본 CAN은 일부만 남깁니다. `rlog`에서 신호를 추출하면 연속 비교에 사용할 수 있는 표본이 더 많습니다. 관측한 8단 차속 범위는 해당 주행의 기록입니다. [opendbc 신호 정의](https://github.com/commaai/opendbc/blob/master/opendbc/dbc/generator/hyundai/hyundai_can.dbc)
 
 ## PC에서 주행 CSV 분석
 
@@ -66,7 +78,7 @@ python3 tools/analyze_drive.py drive-1790000000000.csv --reference comma-decoded
 ```
 
 - **주행 CSV만 있을 때**는 기록 간격, RPM 수신 누락, 차속과 RPM 원시값의 회귀선·R², 속도가 거의 일정할 때의 RPM 급락 후보, 원시값÷차속 비율군을 출력합니다. R²는 차속과 원시값의 관계를 보여 줍니다. 배율이 달라도 R²는 같을 수 있습니다. 비율군 번호는 추정 군집의 번호이며 물리적인 기어 단수는 참조 단수와 대조합니다. 가상 상향과 급락 후보 사이의 시간차도 볼 수 있습니다.
-- **독립적인 참조 CSV**는 시간 열 `wall_ms`(UNIX 밀리초) 또는 `elapsed_ms`와 하나 이상의 열 `gear` / `TCU12.CUR_GR`, `rpm` / `EMS11.N`을 사용합니다. comma 로그에서는 물리 단위로 디코딩한 값을 넣습니다. 계기판에서 표기한 RPM은 `rpm` 열에 넣을 수 있습니다. 참조 단수가 있으면 표본의 가상 단수 불일치율과 양쪽에서 유일하게 짝지어진 변속의 시간차를 계산합니다. 참조 RPM이 있으면 `RPM ≈ 절편 + 배율 × 원시값`의 배율, R², 평균 절대 오차를 출력합니다.
+- **독립적인 참조 CSV**는 시간 열 `wall_ms`(UNIX 밀리초) 또는 `elapsed_ms`와 하나 이상의 열 `gear` 또는 `LVR11.CF_Lvr_GearInf` 또는 `TCU12.CUR_GR`, `rpm` 또는 `TCU_DCT13.Cluster_Engine_RPM` 또는 `EMS11.N`을 사용합니다. `LVR11` 열에서 전진 단수는 1~8만 집계합니다. comma 로그에서는 물리 단위로 디코딩한 값을 넣습니다. 계기판에서 표기한 RPM은 `rpm` 열에 넣을 수 있습니다. 참조 단수가 있으면 표본의 가상 단수 불일치율과 양쪽에서 유일하게 짝지어진 변속의 시간차를 계산합니다. 참조 RPM이 있으면 `RPM ≈ 절편 + 배율 × 원시값`의 배율, R², 평균 절대 오차를 출력합니다.
 - **시각 맞추기**. 상대 시각은 두 로그가 같은 시작점을 쓰는 것이 전제입니다. 참조가 절대 시각이면 주행 CSV의 `wall_ms`, 기존 `drive-<UNIX 밀리초>.csv` 파일명 또는 직접 지정한 `--drive-start-wall-ms`를 사용합니다. 파일명에서 얻은 시각은 근사값입니다. 예를 들어 참조 시계가 80 ms 앞서면 `--reference-offset-ms -80`을 추가합니다. `delta_ms`가 양수면 비교 사건이 기준보다 늦습니다.
 - **시점의 분해능**. 기본 설정은 RPM 조회 지연과 실행 시간의 합이 120 ms를 넘으면 그 원시값을 건너뜁니다. 450 ms보다 큰 공백이나 미확인 단수를 사이에 둔 변화를 변속으로 세지 않습니다. 표본 대조 허용폭은 150 ms, 사건 대조 허용폭은 600 ms이며 CLI 옵션으로 조정할 수 있습니다. JSON에는 각 변속을 끼우는 이전·이후 표본 시각과 겹치지 않는 구간의 사건 수가 들어 있습니다. 5 Hz 기록은 인접 표본 사이의 정확한 체결 시각까지 보여 주지는 않습니다.
 

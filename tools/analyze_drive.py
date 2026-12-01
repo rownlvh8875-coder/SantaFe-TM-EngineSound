@@ -11,6 +11,8 @@ from pathlib import Path
 import re
 from statistics import mean, median
 
+TM_GEAR_COLUMN = "LVR11.CF_Lvr_GearInf"
+TM_RPM_COLUMN = "TCU_DCT13.Cluster_Engine_RPM"
 MIN_SPEED = 12
 DEFAULT_GAP = 450
 DEFAULT_RPM_LATENCY = 120
@@ -59,8 +61,8 @@ def number(text, minimum, maximum):
     return value if minimum <= value <= maximum else None
 
 
-def gear(text):
-    value = number(text, 1, 20)
+def gear(text, max_forward=20):
+    value = number(text, 1, max_forward)
     return int(value) if value is not None and value.is_integer() else None
 
 
@@ -105,10 +107,10 @@ def read_drive(path):
 def read_reference(path, drive_path, drive, manual_epoch, offset, sample_tolerance):
     header, rows = csv_data(path)
     clock = "wall_ms" if "wall_ms" in header else "elapsed_ms"
-    gear_key = next((name for name in ("gear", "TCU12.CUR_GR") if name in header), None)
-    rpm_key = next((name for name in ("rpm", "EMS11.N") if name in header), None)
+    gear_key = next((name for name in ("gear", TM_GEAR_COLUMN, "TCU12.CUR_GR") if name in header), None)
+    rpm_key = next((name for name in ("rpm", TM_RPM_COLUMN, "EMS11.N") if name in header), None)
     if clock not in header or not (gear_key or rpm_key) or not rows:
-        raise ValueError("참조 CSV에 시각과 gear/TCU12.CUR_GR 또는 rpm/EMS11.N 데이터가 필요합니다")
+        raise ValueError("참조 CSV에 시각과 gear 또는 rpm 열이 필요합니다. 지원하는 CAN 열 이름은 README-ko.md에 있습니다.")
 
     epoch, alignment = 0, "shared_elapsed_ms"
     if clock == "wall_ms":
@@ -125,7 +127,8 @@ def read_reference(path, drive_path, drive, manual_epoch, offset, sample_toleran
         else:
             raise ValueError("절대 시각을 맞출 주행 wall_ms, 원래 drive-<시각>.csv 이름 또는 --drive-start-wall-ms가 필요합니다")
     times = [ms - epoch + offset for ms in timestamps(rows, clock)]
-    gear_series = [(ms, gear(row.get(gear_key))) for ms, row in zip(times, rows)] if gear_key else None
+    max_forward = 8 if gear_key == TM_GEAR_COLUMN else 20
+    gear_series = [(ms, gear(row[gear_key], max_forward)) for ms, row in zip(times, rows)] if gear_key else None
     rpm_series = [(ms, number(row.get(rpm_key), 1, 100_000)) for ms, row in zip(times, rows)] if rpm_key else None
     return alignment, gear_series, rpm_series
 
