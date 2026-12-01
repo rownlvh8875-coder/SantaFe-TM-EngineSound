@@ -56,6 +56,20 @@ profile=tm_mono
 
 기존 싼타페 스캔 5개에서 `getGearPosition()`, `getGearType()`, `getGearPStatus()`, `tmu.getEngSpeed()`를 확인했습니다. 앞의 세 메서드는 레버 위치·종류 또는 P 상태 후보입니다. 실제 체결 단수 getter는 확인되지 않았습니다. opendbc의 현대 공용 정의에는 `EMS11.N`(0.25 rpm), `EMS11.VS`(km/h), `EMS12.PV_AV_CAN`(%), `TCU12.CUR_GR`(현재 단수)가 있습니다. 싼타페 TM 디젤의 버스에 해당 메시지가 존재하는지는 실측이 필요합니다. 현재 소리는 차량 RPM과 모두 독립인 기존 가상 모델로 냅니다. [opendbc 정의](https://github.com/commaai/opendbc/blob/master/opendbc/dbc/generator/hyundai/hyundai_can.dbc)
 
+## PC에서 주행 CSV 분석
+
+Python 3.10 이상에서 저장소를 내려받은 뒤 실행합니다. Android SDK와 원본 APK 없이 분석할 수 있습니다.
+
+```sh
+python3 tools/analyze_drive.py drive-1790000000000.csv
+python3 tools/analyze_drive.py drive-1790000000000.csv --reference comma-decoded.csv --json > report.json
+```
+
+- **주행 CSV만 있을 때**는 기록 간격, RPM 수신 누락, 차속과 RPM 원시값의 회귀선·R², 속도가 거의 일정할 때의 RPM 급락 후보, 원시값÷차속 비율군을 출력합니다. R²는 차속과 원시값의 관계를 보여 줍니다. 배율이 달라도 R²는 같을 수 있습니다. 비율군 번호는 추정 군집의 번호이며 물리적인 기어 단수는 참조 단수와 대조합니다. 가상 상향과 급락 후보 사이의 시간차도 볼 수 있습니다.
+- **독립적인 참조 CSV**는 시간 열 `wall_ms`(UNIX 밀리초) 또는 `elapsed_ms`와 하나 이상의 열 `gear` / `TCU12.CUR_GR`, `rpm` / `EMS11.N`을 사용합니다. comma 로그에서는 물리 단위로 디코딩한 값을 넣습니다. 계기판에서 표기한 RPM은 `rpm` 열에 넣을 수 있습니다. 참조 단수가 있으면 표본의 가상 단수 불일치율과 양쪽에서 유일하게 짝지어진 변속의 시간차를 계산합니다. 참조 RPM이 있으면 `RPM ≈ 절편 + 배율 × 원시값`의 배율, R², 평균 절대 오차를 출력합니다.
+- **시각 맞추기**. 상대 시각은 두 로그가 같은 시작점을 쓰는 것이 전제입니다. 참조가 절대 시각이면 주행 CSV의 `wall_ms`, 기존 `drive-<UNIX 밀리초>.csv` 파일명 또는 직접 지정한 `--drive-start-wall-ms`를 사용합니다. 파일명에서 얻은 시각은 근사값입니다. 예를 들어 참조 시계가 80 ms 앞서면 `--reference-offset-ms -80`을 추가합니다. `delta_ms`가 양수면 비교 사건이 기준보다 늦습니다.
+- **시점의 분해능**. 기본 설정은 RPM 조회 지연과 실행 시간의 합이 120 ms를 넘으면 그 원시값을 건너뜁니다. 450 ms보다 큰 공백이나 미확인 단수를 사이에 둔 변화를 변속으로 세지 않습니다. 표본 대조 허용폭은 150 ms, 사건 대조 허용폭은 600 ms이며 CLI 옵션으로 조정할 수 있습니다. JSON에는 각 변속을 끼우는 이전·이후 표본 시각과 겹치지 않는 구간의 사건 수가 들어 있습니다. 5 Hz 기록은 인접 표본 사이의 정확한 체결 시각까지 보여 주지는 않습니다.
+
 ## 제작자용
 
 기능 변경은 `engine-audio-shift.patch`에 들어 있습니다. 정확히 같은 원본을 API 19로 분해한 smali에 적용합니다. `java/`에는 오디오 채널·PCM 진단·정차 시험·주행 로그 클래스의 읽기 쉬운 Java 소스가 있습니다. 패치는 이 클래스들의 DEX 명령도 포함합니다. 같은 빌드에 이 Java 파일을 다시 추가하면 클래스가 중복됩니다. 시험판 앱 이름과 저장 경로는 별도의 `build_identity.py`, `isolate_storage.py`가 적용합니다.
