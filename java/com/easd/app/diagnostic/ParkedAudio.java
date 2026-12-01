@@ -155,18 +155,20 @@ public final class ParkedAudio {
             track.play();
             int blockLength = rate / 100;
             short[] buffer = new short[blockLength * channels];
-            int totalFrames = rate * acceptedByStage.length;
+            int totalFrames = TrialData.toneFrameCount(rate);
+            notes.append("tone_gap_ms=").append(TrialData.TONE_GAP_MS)
+                .append(" tone_duration_frames=").append(totalFrames).append('\n');
             for (int frame = 0; frame < totalFrames;) {
                 checkRoute();
-                int stage = frame / rate;
-                int count = Math.min(blockLength, rate - frame % rate);
+                int stage = TrialData.toneStageAt(frame, rate);
+                int count = TrialData.toneBlockFrames(frame, rate, blockLength);
                 TrialData.fillTone(buffer, frame, count, rate, channels);
                 int length = count * channels;
                 requested += length;
                 int written = track.write(buffer, 0, length);
                 if (written > 0) {
                     accepted += written;
-                    acceptedByStage[stage] += written;
+                    if (stage >= 0) acceptedByStage[stage] += written;
                 }
                 if (written != length) throw new IOException("PCM 부분 쓰기 또는 오류 " + written + "/" + length);
                 frame += count;

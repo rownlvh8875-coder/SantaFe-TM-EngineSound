@@ -63,12 +63,37 @@ public final class TrialDataTest {
     }
 
     private static void verifyTone(int rate, int channels) {
-        short[] pcm = new short[rate * 3 * channels];
-        TrialData.fillTone(pcm, 0, rate * 3, rate, channels);
+        int gapFrames = rate / 2;
+        int stageSpan = rate + gapFrames;
+        short[] pcm = new short[rate * 4 * channels];
+        TrialData.fillTone(pcm, 0, rate * 4, rate, channels);
+        check(TrialData.toneFrameCount(rate) == rate * 4, "4-second trial without a trailing gap");
+        int[] framesByStage = new int[3];
+        int silentFrames = 0;
+        int blockLimit = rate / 100;
+        short[] block = new short[blockLimit * channels];
+        for (int frame = 0; frame < rate * 4;) {
+            int count = TrialData.toneBlockFrames(frame, rate, blockLimit);
+            int stage = TrialData.toneStageAt(frame, rate);
+            int position = frame % stageSpan;
+            int boundary = position < rate ? rate : stageSpan;
+            int expectedStage = position < rate ? frame / stageSpan : -1;
+            check(stage == expectedStage && count == Math.min(blockLimit, boundary - position),
+                "each write belongs to a single tone stage or silence");
+            if (stage < 0) silentFrames += count;
+            else framesByStage[stage] += count;
+            TrialData.fillTone(block, frame, count, rate, channels);
+            for (int i = 0; i < count * channels; i++) {
+                check(block[i] == pcm[frame * channels + i], "streamed PCM matches the full trial");
+            }
+            frame += count;
+        }
+        check(silentFrames == 2 * gapFrames, "two half-second gaps in total");
+        for (int toneFrames : framesByStage) check(toneFrames == rate, "one second per stage");
         double[] target = {-24, -18, -12};
         for (int stage = 0; stage < target.length; stage++) {
-            int start = stage * rate * channels;
-            int end = (stage + 1) * rate * channels;
+            int start = stage * stageSpan * channels;
+            int end = start + rate * channels;
             check(pcm[start] == 0 && pcm[end - 1] == 0, "each tone level has its own fade");
             int peak = 0;
             for (int i = start; i < end; i += channels) {
@@ -77,6 +102,11 @@ public final class TrialDataTest {
             }
             double level = 20 * Math.log10(peak / 32767.0);
             check(Math.abs(level - target[stage]) < 0.1, "dBFS level for stage " + stage + ": " + level);
+            if (stage < target.length - 1) {
+                for (int i = end; i < end + gapFrames * channels; i++) {
+                    check(pcm[i] == 0, "every sample in the half-second gap is silent");
+                }
+            }
         }
     }
 
@@ -99,6 +129,6 @@ public final class TrialDataTest {
         verifyTone(44100, 2);
         verifyTone(22050, 1);
         verifyDriveTrace();
-        System.out.println("BT trial profiles, parking gate, three PCM levels in mono/stereo and timestamped CSV passed");
+        System.out.println("BT trial profiles, parking gate, three PCM levels with silent gaps in mono/stereo, and timestamped CSV passed");
     }
 }

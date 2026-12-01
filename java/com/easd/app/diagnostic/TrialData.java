@@ -13,6 +13,7 @@ public final class TrialData {
     static final String CSV_HEADER = "elapsed_ms,speed_kmh,pedal_input,virtual_rpm,virtual_gear,eng_speed_raw,"
         + "rpm_call_ms,rpm_read_delay_ms,wall_ms";
     static final int[] TONE_LEVELS_DBFS = {-24, -18, -12};
+    static final int TONE_GAP_MS = 500;
     private static final int[] TONE_PEAKS = new int[TONE_LEVELS_DBFS.length];
 
     static {
@@ -55,14 +56,38 @@ public final class TrialData {
         return Float.isNaN(value) || Float.isInfinite(value) ? "" : Float.toString(value);
     }
 
+    private static int toneStageSpan(int rate) {
+        return rate + rate * TONE_GAP_MS / 1000;
+    }
+
+    static int toneFrameCount(int rate) {
+        return (TONE_LEVELS_DBFS.length - 1) * toneStageSpan(rate) + rate;
+    }
+
+    static int toneStageAt(int frame, int rate) {
+        int span = toneStageSpan(rate);
+        return frame % span < rate ? frame / span : -1;
+    }
+
+    static int toneBlockFrames(int frame, int rate, int limit) {
+        int span = toneStageSpan(rate);
+        int position = frame % span;
+        int end = position < rate ? rate : span;
+        return Math.min(limit, end - position);
+    }
+
     static void fillTone(short[] pcm, int firstFrame, int frames, int rate, int channels) {
+        int span = toneStageSpan(rate);
         int fade = rate * 20 / 1000;
         for (int i = 0; i < frames; i++) {
             int frame = firstFrame + i;
-            int stage = frame / rate;
-            int stageFrame = frame % rate;
-            double envelope = (double) Math.min(fade, Math.min(stageFrame, rate - 1 - stageFrame)) / fade;
-            short sample = (short) (TONE_PEAKS[stage] * envelope * Math.sin(2 * Math.PI * 1000 * stageFrame / rate));
+            int stageFrame = frame % span;
+            short sample = 0;
+            if (stageFrame < rate) {
+                int stage = frame / span;
+                double envelope = (double) Math.min(fade, Math.min(stageFrame, rate - 1 - stageFrame)) / fade;
+                sample = (short) (TONE_PEAKS[stage] * envelope * Math.sin(2 * Math.PI * 1000 * stageFrame / rate));
+            }
             for (int c = 0; c < channels; c++) pcm[i * channels + c] = sample;
         }
     }
